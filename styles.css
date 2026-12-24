@@ -219,7 +219,8 @@ body {
   .tagline,
   .cta,
   .scroll,
-  .scroll__message {
+  .scroll__message,
+  .scroll__begin {
     animation: none;
   }
 
@@ -264,8 +265,8 @@ body {
   position: absolute;
   left: 11%;
   right: 11%;
-  top: 18%;
-  bottom: 16%;
+  top: 16%;
+  bottom: 28%;
   margin: 0;
   display: flex;
   align-items: center;
@@ -273,10 +274,54 @@ body {
   text-align: center;
   font-family: "Great Vibes", cursive;
   font-weight: 400;
-  font-size: clamp(1.7rem, 2.5vw, 2.45rem);
+  font-size: clamp(1.55rem, 2.3vw, 2.25rem);
   line-height: 1.32;
   color: #3b2414;
   animation: reveal-ink 1.2s ease 0.7s both;
+}
+
+.scroll__begin {
+  position: absolute;
+  left: 50%;
+  bottom: 17%;
+  transform: translateX(-50%);
+  min-width: 7.5rem;
+  text-align: center;
+  animation: reveal-begin 1.1s ease 1.15s both;
+}
+
+.scroll__begin:hover {
+  transform: translateX(-50%) translateY(-1px);
+}
+
+@keyframes reveal-begin {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.game {
+  position: relative;
+  min-height: 100svh;
+  overflow: hidden;
+  background: #6ea55a;
+}
+
+.game picture,
+.game__map {
+  display: block;
+  width: 100%;
+  height: 100svh;
+}
+
+.game__map {
+  object-fit: cover;
+  object-position: center center;
 }
 
 @keyframes unfurl {
@@ -317,8 +362,18 @@ body {
   }
 
   .scroll__message {
-    font-size: clamp(1.35rem, 6.4vw, 1.75rem);
+    font-size: clamp(1.22rem, 5.8vw, 1.6rem);
     line-height: 1.32;
+    bottom: 30%;
+  }
+
+  .scroll__begin {
+    bottom: 16%;
+    padding: 0.7rem 1.35rem;
+  }
+
+  .game__map {
+    object-position: center center;
   }
 
   .hero__content {
