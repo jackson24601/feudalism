@@ -220,7 +220,8 @@ body {
   .cta,
   .scroll,
   .scroll__message,
-  .scroll__begin {
+  .scroll__begin,
+  .game__canvas {
     animation: none;
   }
 
@@ -307,21 +308,40 @@ body {
 
 .game {
   position: relative;
+  width: 100%;
+  height: 100svh;
   min-height: 100svh;
   overflow: hidden;
-  background: #6ea55a;
+  background: #1d3a22;
 }
 
 .game picture,
-.game__map {
+.game__map,
+.game__canvas {
   display: block;
   width: 100%;
-  height: 100svh;
+  height: 100%;
 }
 
 .game__map {
   object-fit: cover;
   object-position: center center;
+}
+
+.game__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.game.is-live .game__canvas {
+  opacity: 1;
+}
+
+.game.is-live .game__map {
+  visibility: hidden;
 }
 
 @keyframes unfurl {

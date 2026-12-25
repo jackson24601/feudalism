@@ -6,7 +6,7 @@
     <title>Feudalism — The Manor Lands</title>
     <meta
       name="description"
-      content="Your manor, village cottages, farm fields, stream, and rocky outcroppings."
+      content="Your manor, village cottages, farm fields, stream, forest, and rocky outcroppings."
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -21,11 +21,17 @@
         <img
           class="game__map"
           src="assets/manor-game-map.jpg"
-          alt="A verdant manor estate with a stream through the middle, trees and meadows, a central manor house, surrounding cottages, farm fields, and rock outcroppings in the bottom right."
+          alt="A verdant manor estate seen from above, with a wide forest, a stream through the middle, a central manor house, surrounding cottages, farm fields, and rock outcroppings in the bottom right."
           width="1280"
           height="720"
         />
       </picture>
+      <canvas
+        id="manor-map"
+        class="game__canvas"
+        aria-label="A verdant manor estate with trees swaying and a stream flowing through the forest."
+      ></canvas>
     </main>
+    <script src="game.js" defer></script>
   </body>
 </html>
