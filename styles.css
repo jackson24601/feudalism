@@ -384,8 +384,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.1rem;
-  width: 4.6rem;
+  gap: 0.12rem;
+  width: 5.1rem;
   padding: 0;
   border: 0;
   background: transparent;
@@ -397,16 +397,18 @@ body {
 
 .villager__figure {
   display: block;
-  width: 2.35rem;
-  height: 3.05rem;
-  filter: drop-shadow(0 2px 2px rgba(12, 28, 14, 0.45));
+  width: 3.15rem;
+  height: 5.7rem;
+  filter: drop-shadow(0 3px 2px rgba(12, 28, 14, 0.5));
   animation: villager-idle 3.6s ease-in-out infinite;
 }
 
-.villager__figure svg {
+.villager__figure img {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  pointer-events: none;
 }
 
 .villager__name,
@@ -546,6 +548,78 @@ body {
   font-size: 0.92rem;
 }
 
+.resource-bar {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: calc(100vw - 1rem);
+  padding: 0.38rem 0.5rem;
+  border: 1px solid rgba(92, 64, 32, 0.4);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 248, 230, 0.94), rgba(232, 214, 176, 0.94));
+  box-shadow: 0 8px 18px rgba(12, 28, 14, 0.32);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.resource {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin: 0;
+  padding: 0.12rem 0.42rem;
+  color: #3b2a18;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.resource__icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.resource__icon--gold {
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #d4a017 62%, #8a6410);
+}
+
+.resource__icon--iron {
+  border-radius: 0.18rem;
+  background: linear-gradient(180deg, #d5d8dc, #7d868f 70%, #4e565e);
+}
+
+.resource__icon--wood {
+  border-radius: 0.2rem;
+  background: linear-gradient(180deg, #c48a45, #7a4a22);
+}
+
+.resource__icon--stone {
+  border-radius: 0.28rem 0.2rem 0.32rem 0.18rem;
+  background: linear-gradient(160deg, #c5c2b8, #6f6c64);
+}
+
+.resource__icon--food {
+  border-radius: 0.15rem 0.15rem 0.45rem 0.45rem;
+  background: linear-gradient(180deg, #e7c56a, #b86a28);
+}
+
+.resource__name {
+  font-size: 0.74rem;
+}
+
+.resource__value {
+  min-width: 1.1rem;
+  font-size: 0.86rem;
+  color: #1f4d28;
+}
+
 @keyframes villager-idle {
   0%,
   100% {
@@ -570,19 +644,43 @@ body {
   }
 
   .villager {
-    width: 4.2rem;
+    width: 4.5rem;
   }
 
   .villager__figure {
-    width: 2.15rem;
-    height: 2.8rem;
+    width: 2.55rem;
+    height: 4.6rem;
+  }
+
+  .resource-bar {
+    bottom: 0.45rem;
+    gap: 0.08rem;
+    padding: 0.32rem 0.28rem;
+  }
+
+  .resource {
+    gap: 0.18rem;
+    padding: 0.1rem 0.22rem;
+  }
+
+  .resource__icon {
+    width: 0.7rem;
+    height: 0.7rem;
+  }
+
+  .resource__name {
+    font-size: 0.64rem;
+  }
+
+  .resource__value {
+    font-size: 0.74rem;
   }
 
   .task-menu {
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    padding: 0.75rem;
+    padding: 0.75rem 0.75rem 3.6rem;
     background: rgba(12, 28, 16, 0.28);
   }
 
@@ -591,6 +689,26 @@ body {
     left: auto;
     top: auto;
     width: min(24rem, 100%);
+  }
+}
+
+@media (max-width: 380px) {
+  .resource-bar {
+    gap: 0.02rem;
+    padding: 0.28rem 0.16rem;
+  }
+
+  .resource {
+    gap: 0.12rem;
+    padding: 0.08rem 0.12rem;
+  }
+
+  .resource__name {
+    font-size: 0.58rem;
+  }
+
+  .resource__value {
+    font-size: 0.68rem;
   }
 }
 
