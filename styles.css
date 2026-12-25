@@ -344,6 +344,256 @@ body {
   visibility: hidden;
 }
 
+.game__canvas {
+  pointer-events: none;
+}
+
+.game__hint {
+  position: absolute;
+  z-index: 4;
+  top: 0.85rem;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(22, 48, 28, 0.72);
+  color: #f4f8e8;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: clamp(0.82rem, 2vw, 0.98rem);
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 18px rgba(10, 28, 14, 0.28);
+  pointer-events: none;
+}
+
+.villagers {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.game:not(.has-villagers) .villagers,
+.game:not(.has-villagers) .game__hint {
+  visibility: hidden;
+}
+
+.villager {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  width: 4.6rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f7fbe9;
+  transform: translate(-50%, -100%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.villager__figure {
+  display: block;
+  width: 2.35rem;
+  height: 3.05rem;
+  filter: drop-shadow(0 2px 2px rgba(12, 28, 14, 0.45));
+  animation: villager-idle 3.6s ease-in-out infinite;
+}
+
+.villager__figure svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.villager__name,
+.villager__task {
+  max-width: 100%;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: rgba(18, 40, 22, 0.78);
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.villager__name {
+  font-size: 0.72rem;
+}
+
+.villager__task {
+  font-size: 0.64rem;
+  color: #e7f3c8;
+}
+
+.villager.is-assigned .villager__task {
+  background: rgba(47, 110, 52, 0.92);
+}
+
+.villager:hover .villager__figure,
+.villager:focus-visible .villager__figure {
+  transform: translateY(-2px);
+}
+
+.villager:focus-visible {
+  outline: none;
+}
+
+.villager:focus-visible .villager__name {
+  outline: 3px solid #dff7c8;
+  outline-offset: 2px;
+}
+
+.task-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: rgba(12, 28, 16, 0.18);
+}
+
+.task-menu[hidden] {
+  display: none;
+}
+
+.task-menu__panel {
+  position: absolute;
+  width: min(16.5rem, calc(100vw - 1.5rem));
+  padding: 0.9rem 0.9rem 0.8rem;
+  border: 1px solid rgba(92, 64, 32, 0.35);
+  border-radius: 1rem;
+  background:
+    linear-gradient(180deg, rgba(255, 248, 230, 0.96), rgba(236, 220, 184, 0.96));
+  color: #3b2a18;
+  box-shadow: 0 16px 32px rgba(16, 28, 14, 0.35);
+}
+
+.task-menu__kicker,
+.task-menu__title,
+.task-menu__current {
+  margin: 0;
+}
+
+.task-menu__kicker {
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6a5133;
+}
+
+.task-menu__title {
+  margin-top: 0.15rem;
+  font-family: "Fraunces", serif;
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+
+.task-menu__current {
+  margin-top: 0.15rem;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.88rem;
+  color: #5c4630;
+}
+
+.task-menu__choices {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.task-menu__choice,
+.task-menu__close {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+}
+
+.task-menu__choice {
+  min-height: 2.6rem;
+  border-radius: 0.75rem;
+  background: linear-gradient(180deg, #5cbc58 0%, #2f8a3d 100%);
+  color: #f7fbe9;
+  font-size: 1rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.task-menu__choice.is-selected {
+  outline: 3px solid #1f4d28;
+  outline-offset: 1px;
+}
+
+.task-menu__choice:focus-visible,
+.task-menu__close:focus-visible {
+  outline: 3px solid #1f4d28;
+  outline-offset: 2px;
+}
+
+.task-menu__close {
+  width: 100%;
+  margin-top: 0.55rem;
+  padding: 0.45rem;
+  border-radius: 0.7rem;
+  background: rgba(90, 64, 36, 0.1);
+  color: #4a3420;
+  font-size: 0.92rem;
+}
+
+@keyframes villager-idle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .villager__figure {
+    animation: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .game__hint {
+    top: 0.65rem;
+    max-width: calc(100vw - 1.4rem);
+    text-align: center;
+  }
+
+  .villager {
+    width: 4.2rem;
+  }
+
+  .villager__figure {
+    width: 2.15rem;
+    height: 2.8rem;
+  }
+
+  .task-menu {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0.75rem;
+    background: rgba(12, 28, 16, 0.28);
+  }
+
+  .task-menu__panel {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: min(24rem, 100%);
+  }
+}
+
 @keyframes unfurl {
   from {
     opacity: 0;
