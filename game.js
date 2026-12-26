@@ -35,12 +35,21 @@
     portrait: portraitQuery.matches,
     loadId: 0,
     painted: false,
+    clearing: null,
+    clearings: [],
   };
+
+  const FELL_FADE_MS = 1100;
+  const felledTrees = { landscape: new Set(), portrait: new Set() };
 
   function mapSrc(portrait) {
     return portrait
       ? "assets/manor-game-map-portrait.jpg"
       : "assets/manor-game-map.jpg";
+  }
+
+  function layoutKey(portrait) {
+    return portrait ? "portrait" : "landscape";
   }
 
   function makeCanvas(width, height) {
@@ -528,6 +537,9 @@
     state.width = width;
     state.height = height;
     state.map = map;
+    state.mapPixels = pixels;
+    state.clearing = null;
+    state.clearings = [];
     state.source = pixels.data;
     state.frameImage = mapCtx.createImageData(width, height);
     state.framePixels = state.frameImage.data;
@@ -553,6 +565,164 @@
       slope,
     );
   }
+
+  function readPixels(image) {
+    const node = makeCanvas(image.naturalWidth, image.naturalHeight);
+    const nodeCtx = node.getContext("2d", { willReadFrequently: true });
+    nodeCtx.drawImage(image, 0, 0);
+    return nodeCtx.getImageData(0, 0, node.width, node.height).data;
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error(`Could not load ${src}`));
+      image.src = src;
+    });
+  }
+
+  // The cleared map is the same scene with grass where the forest stands, and
+  // the tree map gives every pixel the number of the tree it belongs to.
+  async function loadClearing(loadId, portrait) {
+    const base = mapSrc(portrait).replace(".jpg", "");
+    const [grass, trees] = await Promise.all([
+      loadImage(`${base}-cleared.jpg`),
+      loadImage(`${base}-trees.png`),
+    ]);
+    if (loadId !== state.loadId) return;
+
+    const ids = readPixels(trees);
+    const labels = new Uint16Array(ids.length / 4);
+    const bounds = [];
+    for (let i = 0, p = 0; i < labels.length; i += 1, p += 4) {
+      const label = ids[p] * 256 + ids[p + 1];
+      if (!label) continue;
+      labels[i] = label;
+      const x = i % state.width;
+      const y = (i / state.width) | 0;
+      const box = bounds[label];
+      if (!box) {
+        bounds[label] = { x0: x, y0: y, x1: x, y1: y };
+      } else {
+        box.x0 = Math.min(box.x0, x);
+        box.x1 = Math.max(box.x1, x);
+        box.y1 = y;
+      }
+    }
+
+    state.clearing = {
+      grass: readPixels(grass),
+      labels,
+      bounds,
+      forest: state.source.slice(),
+      canopy: state.canopyWeight.slice(),
+    };
+    for (const id of felledTrees[layoutKey(portrait)]) paintClearing(planClearing(id), 1);
+    if (!state.running) drawStatic();
+  }
+
+  function planClearing(id) {
+    const { labels, bounds } = state.clearing;
+    const felled = felledTrees[layoutKey(state.portrait)];
+    const box = bounds[id + 1];
+    if (!box) return null;
+
+    const pad = 6;
+    const x0 = Math.max(0, box.x0 - pad);
+    const y0 = Math.max(0, box.y0 - pad);
+    const width = Math.min(state.width - 1, box.x1 + pad) - x0 + 1;
+    const height = Math.min(state.height - 1, box.y1 + pad) - y0 + 1;
+    const felledAt = new Uint8Array(width * height);
+    const unowned = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const label = labels[(y0 + y) * state.width + x0 + x];
+        const i = y * width + x;
+        if (!label) unowned[i] = 1;
+        else if (felled.has(label - 1)) felledAt[i] = 1;
+      }
+    }
+
+    // Take the ground shadow around the trunk too, but never a standing neighbour.
+    const spread = morph(felledAt, width, height, 3, "dilate");
+    const mask = new Float32Array(width * height);
+    for (let i = 0; i < mask.length; i += 1) {
+      mask[i] = felledAt[i] || (spread[i] && unowned[i]) ? 1 : 0;
+    }
+
+    const from = new Float32Array(width * height);
+    const to = new Float32Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        let sum = 0;
+        for (let oy = -1; oy <= 1; oy += 1) {
+          for (let ox = -1; ox <= 1; ox += 1) {
+            const xx = Math.min(width - 1, Math.max(0, x + ox));
+            const yy = Math.min(height - 1, Math.max(0, y + oy));
+            sum += mask[yy * width + xx];
+          }
+        }
+        const i = y * width + x;
+        from[i] = state.clearing.alpha?.[(y0 + y) * state.width + x0 + x] || 0;
+        to[i] = Math.max(from[i], sum / 9);
+      }
+    }
+    return { x0, y0, width, height, from, to };
+  }
+
+  function paintClearing(plan, progress) {
+    if (!plan) return;
+    const clearing = state.clearing;
+    clearing.alpha = clearing.alpha || new Float32Array(state.width * state.height);
+    const { x0, y0, width, height, from, to } = plan;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const n = y * width + x;
+        const i = (y0 + y) * state.width + x0 + x;
+        const alpha = Math.max(
+          clearing.alpha[i],
+          from[n] + (to[n] - from[n]) * progress,
+        );
+        clearing.alpha[i] = alpha;
+        const p = i * 4;
+        for (let c = 0; c < 3; c += 1) {
+          state.source[p + c] =
+            clearing.forest[p + c] * (1 - alpha) + clearing.grass[p + c] * alpha;
+        }
+        state.canopyWeight[i] = clearing.canopy[i] * (1 - alpha);
+      }
+    }
+    state.map.getContext("2d").putImageData(state.mapPixels, 0, 0, x0, y0, width, height);
+    if (state.gl) state.gl.update(x0, y0, width, height);
+  }
+
+  function paintClearings(now) {
+    if (!state.clearings.length) return;
+    state.clearings = state.clearings.filter((plan) => {
+      const progress = Math.min(1, Math.max(0, (now - plan.started) / FELL_FADE_MS));
+      paintClearing(plan, progress);
+      return progress < 1;
+    });
+  }
+
+  function clearTree(layout, id) {
+    if (felledTrees[layout].has(id)) return;
+    felledTrees[layout].add(id);
+    if (layout !== layoutKey(state.portrait) || !state.clearing) return;
+    const plan = planClearing(id);
+    if (!plan) return;
+    if (state.running) {
+      plan.started = performance.now();
+      state.clearings.push(plan);
+    } else {
+      paintClearing(plan, 1);
+      if (!document.hidden) drawStatic();
+    }
+  }
+
+  window.manorMap = { clearTree };
 
   function weightTexture(weight) {
     const data = new Uint8Array(weight.length * 4);
@@ -738,8 +908,25 @@
     const motionLoc = gl.getUniformLocation(program, "uMotion");
     const canvasLoc = gl.getUniformLocation(program, "uCanvasSize");
 
+    function updateRegion(unit, data, x, y, w, h) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, textures[unit]);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    }
+
     return {
       textures,
+      update(x, y, w, h) {
+        const pixels = new Uint8Array(w * h * 4);
+        const weights = new Float32Array(w * h);
+        for (let row = 0; row < h; row += 1) {
+          const start = (y + row) * width + x;
+          pixels.set(source.subarray(start * 4, (start + w) * 4), row * w * 4);
+          weights.set(canopy.subarray(start, start + w), row * w);
+        }
+        updateRegion(0, pixels, x, y, w, h);
+        updateRegion(1, weightTexture(weights), x, y, w, h);
+      },
       draw(time, motion) {
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.useProgram(program);
@@ -945,6 +1132,7 @@
 
   function tick(time) {
     if (!state.running) return;
+    paintClearings(performance.now());
     render(time);
     state.frame = requestAnimationFrame(tick);
   }
@@ -970,6 +1158,7 @@
     if (loadId !== state.loadId) return;
     buildLayers(image);
     start();
+    loadClearing(loadId, state.portrait).catch((error) => console.error(error));
   }
 
   function loadMap() {
