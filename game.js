@@ -32,6 +32,7 @@
     riverLast: 0,
     frame: 0,
     running: false,
+    paused: false,
     portrait: portraitQuery.matches,
     loadId: 0,
     painted: false,
@@ -722,7 +723,14 @@
     }
   }
 
-  window.manorMap = { clearTree };
+  // Rests the sway and stream while another view covers the map. Trees felled
+  // in the meantime are still cleared.
+  function setPaused(paused) {
+    state.paused = paused;
+    if (!document.hidden) start();
+  }
+
+  window.manorMap = { clearTree, setPaused };
 
   function weightTexture(weight) {
     const data = new Uint8Array(weight.length * 4);
@@ -1140,7 +1148,7 @@
   function start() {
     cancelAnimationFrame(state.frame);
     if (!state.map) return;
-    if (reduceMotion.matches) {
+    if (state.paused || reduceMotion.matches) {
       state.running = false;
       drawStatic();
       return;

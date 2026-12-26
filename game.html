@@ -38,6 +38,9 @@
         class="game__canvas"
         aria-label="A verdant manor estate with trees swaying and a stream flowing through the forest."
       ></canvas>
+      <button class="manor" id="manor" type="button" aria-label="Enter the manor's great hall">
+        <span class="manor__name" aria-hidden="true">Manor</span>
+      </button>
       <div class="villagers" id="villagers" aria-label="Villagers">
         <button class="villager" type="button" data-villager="alda" aria-haspopup="dialog">
           <span class="villager__figure" aria-hidden="true"></span>
@@ -114,8 +117,32 @@
       </div>
       <p class="visually-hidden" id="task-status" aria-live="polite"></p>
     </main>
+    <section class="hall" id="hall" aria-labelledby="hall-title">
+      <div class="hall__scene">
+        <picture>
+          <source
+            media="(max-aspect-ratio: 3/2)"
+            srcset="assets/great-hall-portrait.jpg"
+          />
+          <img
+            class="hall__image"
+            src="assets/great-hall.jpg"
+            alt="A medieval great hall. A monk, a merchant, a wealthy yeoman, and a knight sit around an oak table in front of a roaring fire."
+          />
+        </picture>
+        <canvas class="hall__fire" aria-hidden="true"></canvas>
+        <div class="hall__glow" aria-hidden="true"></div>
+        <p class="hall__advisor hall__advisor--monk">Monk</p>
+        <p class="hall__advisor hall__advisor--merchant">Merchant</p>
+        <p class="hall__advisor hall__advisor--yeoman">Yeoman</p>
+        <p class="hall__advisor hall__advisor--knight">Knight</p>
+      </div>
+      <h2 class="hall__title" id="hall-title">The Great Hall</h2>
+      <button class="cta__button hall__exit" id="hall-exit" type="button">Return to the Manor Lands</button>
+    </section>
     <script src="trees.js" defer></script>
     <script src="game.js" defer></script>
     <script src="villagers.js" defer></script>
+    <script src="hall.js" defer></script>
   </body>
 </html>

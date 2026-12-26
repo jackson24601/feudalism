@@ -727,7 +727,273 @@ body {
   }
 }
 
+/* The manor and hall are placed in map pixels: --px is one pixel of the artwork. */
+.manor {
+  --px: max(100vw / 1280, 100svh / 720);
+  position: absolute;
+  z-index: 4;
+  left: calc(50% + (594 - 640) * var(--px));
+  top: calc(50% + (236 - 360) * var(--px));
+  width: calc(86 * var(--px));
+  height: calc(74 * var(--px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.manor::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(closest-side, rgba(255, 222, 140, 0.55), rgba(255, 214, 120, 0));
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.manor:hover::before,
+.manor:focus-visible::before {
+  opacity: 1;
+}
+
+.manor__name {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(82, 52, 22, 0.88);
+  color: #fff3d6;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: 0.76rem;
+  line-height: 1.25;
+  transition: background 180ms ease;
+}
+
+.manor:hover .manor__name,
+.manor:focus-visible .manor__name {
+  background: #8a5a1f;
+}
+
+.manor:focus-visible {
+  outline: none;
+}
+
+.manor:focus-visible .manor__name {
+  outline: 3px solid #dff7c8;
+  outline-offset: 2px;
+}
+
+.game:not(.has-villagers) .manor {
+  visibility: hidden;
+}
+
+.hall {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  background: #0d0906;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 350ms ease,
+    visibility 0s 350ms;
+}
+
+.hall.is-open {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 350ms ease;
+}
+
+/* Fills the screen, but never crops far enough in to lose an advisor. */
+.hall__scene {
+  --px: max(100vw / 1280, min(100svh / 720, 100vw / 1080));
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(1280 * var(--px));
+  height: calc(720 * var(--px));
+  transform: translate(-50%, -50%);
+}
+
+.hall__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hall__fire {
+  position: absolute;
+  left: 40%;
+  top: 30%;
+  width: 21%;
+  height: 27%;
+  pointer-events: none;
+}
+
+.hall__glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 46% 60% at 50.5% 48%,
+    rgba(255, 150, 50, 0.5),
+    rgba(255, 110, 30, 0.16) 55%,
+    rgba(255, 100, 20, 0)
+  );
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.hall.is-open .hall__glow {
+  animation: hearth-flicker 2.3s ease-in-out infinite;
+}
+
+.hall__advisor {
+  position: absolute;
+  margin: 0;
+  transform: translate(-50%, -100%);
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(38, 22, 10, 0.86);
+  color: #ffe9c2;
+  font-weight: 700;
+  font-size: clamp(0.72rem, 1.4vw, 0.95rem);
+  line-height: 1.3;
+}
+
+.hall__advisor--monk {
+  left: 16.2%;
+  top: 32%;
+}
+
+.hall__advisor--merchant {
+  left: 30%;
+  top: 32%;
+}
+
+.hall__advisor--yeoman {
+  left: 69.3%;
+  top: 31%;
+}
+
+.hall__advisor--knight {
+  left: 85%;
+  top: 32%;
+}
+
+.hall__title {
+  position: absolute;
+  top: 0.85rem;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+  font-family: "Fraunces", serif;
+  font-weight: 700;
+  font-size: clamp(1.35rem, 3vw, 2.1rem);
+  line-height: 1.2;
+  color: #ffe9c2;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.9),
+    0 0 22px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+.hall__exit {
+  position: absolute;
+  left: 50%;
+  bottom: max(1.1rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.hall__exit:hover {
+  transform: translateX(-50%) translateY(-1px);
+}
+
+@keyframes hearth-flicker {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  18% {
+    opacity: 1;
+  }
+  31% {
+    opacity: 0.68;
+  }
+  52% {
+    opacity: 0.95;
+  }
+  67% {
+    opacity: 0.72;
+  }
+  84% {
+    opacity: 1;
+  }
+}
+
+@media (max-aspect-ratio: 3/2) {
+  .hall__scene {
+    --px: max(100vw / 720, min(100svh / 1280, 100vw / 690));
+    width: calc(720 * var(--px));
+    height: calc(1280 * var(--px));
+    -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 88%, transparent);
+    mask-image: linear-gradient(transparent, #000 9%, #000 88%, transparent);
+  }
+
+  .hall__fire {
+    left: 38%;
+    top: 36%;
+    width: 25%;
+    height: 11.5%;
+  }
+
+  .hall__advisor--monk {
+    left: 13.6%;
+    top: 40%;
+  }
+
+  .hall__advisor--merchant {
+    left: 29.4%;
+    top: 39.8%;
+  }
+
+  .hall__advisor--yeoman {
+    left: 70.5%;
+    top: 38.8%;
+  }
+
+  .hall__advisor--knight {
+    left: 88.6%;
+    top: 39.8%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hall.is-open .hall__glow {
+    animation: none;
+  }
+
+  .hall,
+  .hall.is-open {
+    transition: none;
+  }
+}
+
 @media (max-width: 700px) {
+  .manor {
+    --px: max(100vw / 720, 100svh / 1280);
+    left: calc(50% + (328 - 360) * var(--px));
+    top: calc(50% + (430 - 640) * var(--px));
+    width: calc(94 * var(--px));
+    height: calc(98 * var(--px));
+  }
+
   .game__hint {
     top: 0.65rem;
     max-width: calc(100vw - 1.4rem);
