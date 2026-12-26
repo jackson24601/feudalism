@@ -385,20 +385,24 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 0.12rem;
+  --figure-w: 2.3625rem;
+  --figure-h: 4.275rem;
   width: 5.1rem;
   padding: 0;
   border: 0;
   background: transparent;
   color: #f7fbe9;
-  transform: translate(-50%, -100%);
+  /* left/top mark the ground under the feet; the labels hang below it. */
+  transform: translate(-50%, calc(-1 * var(--figure-h)));
   cursor: pointer;
   pointer-events: auto;
 }
 
 .villager__figure {
+  position: relative;
   display: block;
-  width: 3.15rem;
-  height: 5.7rem;
+  width: var(--figure-w);
+  height: var(--figure-h);
   filter: drop-shadow(0 3px 2px rgba(12, 28, 14, 0.5));
   animation: villager-idle 3.6s ease-in-out infinite;
 }
@@ -409,6 +413,51 @@ body {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
+}
+
+/* Ten side-on poses in one strip: walk 0-1, hoe 2-5, axe 6-9. */
+.villager__action {
+  position: absolute;
+  left: 50%;
+  bottom: -2%;
+  display: none;
+  height: 128%;
+  aspect-ratio: 176 / 180;
+  background: url("assets/villager-actions.png") 0 0 / 1000% 100% no-repeat;
+  transform: translateX(-50%) scaleX(var(--facing, 1));
+  pointer-events: none;
+}
+
+.villager.is-walking .villager__figure,
+.villager.is-farming .villager__figure,
+.villager.is-chopping .villager__figure {
+  animation: none;
+}
+
+.villager.is-walking img,
+.villager.is-farming img,
+.villager.is-chopping img {
+  visibility: hidden;
+}
+
+.villager.is-walking .villager__action,
+.villager.is-farming .villager__action,
+.villager.is-chopping .villager__action {
+  display: block;
+}
+
+.villager.is-walking .villager__action {
+  animation: villager-walk 0.56s step-end infinite;
+}
+
+.villager.is-farming .villager__action {
+  background-position-x: 44.444%;
+  animation: villager-hoe 1.7s step-end infinite;
+}
+
+.villager.is-chopping .villager__action {
+  background-position-x: 88.889%;
+  animation: villager-chop 1.25s step-end infinite;
 }
 
 .villager__name,
@@ -630,8 +679,50 @@ body {
   }
 }
 
+@keyframes villager-walk {
+  0% {
+    background-position-x: 0%;
+  }
+  50% {
+    background-position-x: 11.111%;
+  }
+}
+
+@keyframes villager-hoe {
+  0% {
+    background-position-x: 22.222%;
+  }
+  32% {
+    background-position-x: 33.333%;
+  }
+  40% {
+    background-position-x: 55.556%;
+  }
+  62% {
+    background-position-x: 44.444%;
+  }
+}
+
+@keyframes villager-chop {
+  0% {
+    background-position-x: 66.667%;
+  }
+  38% {
+    background-position-x: 77.778%;
+  }
+  46% {
+    background-position-x: 88.889%;
+  }
+  76% {
+    background-position-x: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .villager__figure {
+  .villager__figure,
+  .villager.is-walking .villager__action,
+  .villager.is-farming .villager__action,
+  .villager.is-chopping .villager__action {
     animation: none;
   }
 }
@@ -644,12 +735,9 @@ body {
   }
 
   .villager {
+    --figure-w: 1.9125rem;
+    --figure-h: 3.45rem;
     width: 4.5rem;
-  }
-
-  .villager__figure {
-    width: 2.55rem;
-    height: 4.6rem;
   }
 
   .resource-bar {
