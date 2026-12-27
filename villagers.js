@@ -4,9 +4,10 @@
   const menu = document.getElementById("task-menu");
   const title = document.getElementById("task-menu-title");
   const current = document.getElementById("task-menu-current");
+  const health = document.getElementById("task-menu-health");
   const status = document.getElementById("task-status");
   const closeButton = menu?.querySelector(".task-menu__close");
-  if (!stage || !layer || !menu || !title || !current || !closeButton) return;
+  if (!stage || !layer || !menu || !title || !current || !health || !closeButton) return;
 
   const portraitQuery = window.matchMedia("(max-width: 700px)");
   const villagers = [
@@ -42,6 +43,7 @@
     },
   ];
 
+  const MAX_HIT_POINTS = 10;
   const FOOD_YIELD = 10;
   const FOOD_EVERY_MS = 30000;
   const WOOD_YIELD = 5;
@@ -449,6 +451,7 @@
     title.textContent = villager.name;
     const task = taskLabel(id);
     current.textContent = task === "Unassigned" ? "No task yet" : `Currently: ${task}`;
+    health.textContent = `Hit points: ${villager.hitPoints} / ${MAX_HIT_POINTS}`;
     for (const choice of menu.querySelectorAll(".task-menu__choice")) {
       const selected = choice.dataset.task === tasks[id];
       choice.classList.toggle("is-selected", selected);
@@ -490,6 +493,7 @@
       '<span class="villager__action"></span>';
     Object.assign(villager, homeOf(villager), {
       button,
+      hitPoints: MAX_HIT_POINTS,
       worked: 0,
       target: null,
       tree: null,
