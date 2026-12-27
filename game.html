@@ -123,6 +123,31 @@
           <button class="task-menu__close" type="button">Close</button>
         </div>
       </div>
+      <div
+        class="task-menu"
+        id="monk-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="monk-menu-title"
+        hidden
+      >
+        <div class="task-menu__panel">
+          <p class="task-menu__kicker">Assign a task</p>
+          <h2 class="task-menu__title" id="monk-menu-title">Monk</h2>
+          <p class="task-menu__current" id="monk-menu-current">No task yet</p>
+          <div class="task-menu__choices">
+            <button class="task-menu__choice" type="button" data-monk-task="Pray">
+              Pray
+              <span class="task-menu__note" id="pray-note">0/100 prayer points</span>
+            </button>
+            <button class="task-menu__choice" type="button" data-monk-task="Scribe">
+              Scribe
+              <span class="task-menu__note" id="scribe-note">Library in 5:00</span>
+            </button>
+          </div>
+          <button class="task-menu__close" type="button">Close</button>
+        </div>
+      </div>
       <div class="resource-bar" aria-label="Available resources">
         <p class="resource">
           <span class="resource__icon resource__icon--gold" aria-hidden="true"></span>

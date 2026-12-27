@@ -562,8 +562,7 @@ body {
 }
 
 .structure__time,
-.structure__name,
-.monk__name {
+.structure__name {
   padding: 0.05rem 0.4rem;
   border-radius: 999px;
   background: rgba(82, 52, 22, 0.9);
@@ -609,20 +608,88 @@ button.structure:focus-visible .structure__name {
   outline-offset: 2px;
 }
 
-.monk {
+.villager.monk {
   --figure-h: 4.1rem;
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.12rem;
-  transform: translate(-50%, calc(-1 * var(--figure-h)));
 }
 
-.monk img {
+/* Four side-on poses in one strip: pray while walking 0-1, write 2-3. */
+.monk .villager__action {
+  background-image: url("assets/monk-actions.webp");
+  background-size: 400% 100%;
+}
+
+.monk .villager__name {
+  background: rgba(82, 52, 22, 0.9);
+  color: #fff3d6;
+}
+
+.monk .villager__task {
+  font-variant-numeric: tabular-nums;
+}
+
+.monk.is-praying .villager__figure,
+.monk.is-writing .villager__figure {
+  animation: none;
+}
+
+.monk.is-praying img,
+.monk.is-writing img {
+  visibility: hidden;
+}
+
+.monk.is-praying .villager__action,
+.monk.is-writing .villager__action {
   display: block;
-  height: var(--figure-h);
-  filter: drop-shadow(0 3px 2px rgba(12, 28, 14, 0.5));
+}
+
+.monk.is-walking .villager__action,
+.monk.is-praying .villager__action {
+  animation: monk-walk 0.9s step-end infinite;
+}
+
+.monk.is-writing .villager__action {
+  background-position-x: 66.667%;
+  animation: monk-write 1.1s step-end infinite;
+}
+
+.miracle {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.3rem);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem 0.25rem 0.3rem;
+  border: 2px solid #f0b93a;
+  border-radius: 0.8rem;
+  background: #fff6de;
+  color: #3b2410;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  box-shadow: 0 0 22px 6px rgba(255, 214, 110, 0.75);
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: miracle-rise 0.5s ease-out;
+}
+
+.miracle__die {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 0.35rem;
+  background: #8a5a1f;
+  animation: die-roll 0.7s ease-out;
+}
+
+.miracle__die i {
+  width: 0.34rem;
+  height: 0.34rem;
+  border-radius: 50%;
+  background: #fff6de;
 }
 
 .task-menu {
@@ -940,6 +1007,37 @@ button.structure:focus-visible .structure__name {
   }
 }
 
+@keyframes monk-walk {
+  0% {
+    background-position-x: 0%;
+  }
+  50% {
+    background-position-x: 33.333%;
+  }
+}
+
+@keyframes monk-write {
+  0% {
+    background-position-x: 66.667%;
+  }
+  50% {
+    background-position-x: 100%;
+  }
+}
+
+@keyframes miracle-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 1.5rem);
+  }
+}
+
+@keyframes die-roll {
+  from {
+    transform: rotate(-540deg);
+  }
+}
+
 @keyframes villager-hoe {
   0% {
     background-position-x: 22.222%;
@@ -976,7 +1074,12 @@ button.structure:focus-visible .structure__name {
   .villager.is-farming .villager__action,
   .villager.is-chopping .villager__action,
   .villager.is-building .villager__action,
-  .villager.is-mining .villager__action {
+  .villager.is-mining .villager__action,
+  .monk.is-walking .villager__action,
+  .monk.is-praying .villager__action,
+  .monk.is-writing .villager__action,
+  .miracle,
+  .miracle__die {
     animation: none;
   }
 }
@@ -1321,7 +1424,7 @@ button.structure:focus-visible .structure__name {
     text-align: center;
   }
 
-  .monk {
+  .villager.monk {
     --figure-h: 3.3rem;
   }
 
