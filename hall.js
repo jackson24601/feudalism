@@ -8,9 +8,35 @@
 
   const image = hall.querySelector(".hall__image");
   const canvas = hall.querySelector(".hall__fire");
+  const advisors = [...hall.querySelectorAll(".advisor")];
+  const bubble = document.getElementById("hall-advice");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let open = false;
   let cameFromMap = false;
+  let speaker = null;
+
+  const ADVICE = {
+    monk: {
+      needs: "Chapel",
+      before: "We must build a chapel for the glory of God!",
+      after: "God be praised for our chapel! Now let us train monks to serve in it.",
+    },
+    merchant: {
+      needs: "Mine",
+      before: "Build a mine that we might have gold to trade.",
+      after: "Keep villagers in the mine, and we shall always have gold to trade.",
+    },
+    yeoman: {
+      needs: "Mine",
+      before: "Build a mine for stone.",
+      after: "Use the stone from our mine to build more farms.",
+    },
+    knight: {
+      needs: "Mine",
+      before: "We must build a mine to get iron for weapons.",
+      after: "Our mine gives us iron. Store it well, for we shall need weapons.",
+    },
+  };
 
   // The hall covers the map instead of being a separate page. Leaving game.html
   // would discard the resources, tasks, work timers, and cleared trees.
@@ -23,6 +49,37 @@
     window.manorMap?.setPaused(open);
     (open ? exit : manor).focus({ preventScroll: true });
     if (open) fire.start();
+    else quiet();
+  }
+
+  function speak(advisor) {
+    const { needs, before, after } = ADVICE[advisor.dataset.advisor];
+    speaker = advisor;
+    bubble.textContent = window.manorVillage?.hasBuilt(needs) ? after : before;
+    bubble.classList.add("is-shown");
+    placeBubble();
+  }
+
+  function quiet() {
+    speaker = null;
+    bubble.classList.remove("is-shown");
+  }
+
+  // The bubble sits outside the scene, whose edges fade out on tall screens.
+  function placeBubble() {
+    if (!speaker) return;
+    const margin = 12;
+    const seat = speaker.getBoundingClientRect();
+    const head = seat.left + seat.width / 2;
+    const width = bubble.offsetWidth;
+    const left = Math.max(
+      margin,
+      Math.min(head - width / 2, hall.clientWidth - width - margin),
+    );
+    const top = Math.max(margin, seat.top - bubble.offsetHeight - 16);
+    bubble.style.left = `${left}px`;
+    bubble.style.top = `${top}px`;
+    bubble.style.setProperty("--tail", `${head - left}px`);
   }
 
   function leave() {
@@ -212,6 +269,20 @@
     location.hash = HASH;
   });
   exit.addEventListener("click", leave);
+  for (const advisor of advisors) {
+    advisor.addEventListener("pointerenter", () => speak(advisor));
+    advisor.addEventListener("focus", () => speak(advisor));
+    advisor.addEventListener("click", () => speak(advisor));
+    advisor.addEventListener("blur", quiet);
+    // Lifting a finger also counts as leaving, which would hide the advice at once.
+    advisor.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "touch") quiet();
+    });
+  }
+  hall.addEventListener("click", (event) => {
+    if (!event.target.closest(".advisor")) quiet();
+  });
+  window.addEventListener("resize", placeBubble);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") leave();
   });

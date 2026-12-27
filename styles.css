@@ -1050,6 +1050,8 @@ button.structure:focus-visible .structure__name {
   inset: 0;
   z-index: 20;
   overflow: hidden;
+  /* Unlike hidden, clip stops focus from scrolling the oversized scene. */
+  overflow: clip;
   background: #0d0906;
   visibility: hidden;
   opacity: 0;
@@ -1105,6 +1107,96 @@ button.structure:focus-visible .structure__name {
 
 .hall.is-open .hall__glow {
   animation: hearth-flicker 2.3s ease-in-out infinite;
+}
+
+.advisor {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 1.2rem;
+  background: radial-gradient(closest-side, rgba(255, 222, 150, 0.6), rgba(255, 214, 120, 0));
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 180ms ease;
+}
+
+.advisor:hover,
+.advisor:focus-visible {
+  opacity: 1;
+}
+
+.advisor:focus-visible {
+  outline: 3px solid #dff7c8;
+  mix-blend-mode: normal;
+  background: none;
+}
+
+.advisor--monk {
+  left: calc(94 * var(--px));
+  top: calc(238 * var(--px));
+  width: calc(192 * var(--px));
+  height: calc(444 * var(--px));
+}
+
+.advisor--merchant {
+  left: calc(286 * var(--px));
+  top: calc(238 * var(--px));
+  width: calc(214 * var(--px));
+  height: calc(218 * var(--px));
+}
+
+.advisor--yeoman {
+  left: calc(782 * var(--px));
+  top: calc(226 * var(--px));
+  width: calc(186 * var(--px));
+  height: calc(250 * var(--px));
+}
+
+.advisor--knight {
+  left: calc(968 * var(--px));
+  top: calc(236 * var(--px));
+  width: calc(232 * var(--px));
+  height: calc(456 * var(--px));
+}
+
+.hall__advice {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: min(17rem, calc(100vw - 1.5rem));
+  margin: 0;
+  padding: 0.65rem 0.95rem;
+  border: 2px solid #8a5a1f;
+  border-radius: 1rem;
+  background: #fff6de;
+  color: #3b2410;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.hall__advice.is-shown {
+  visibility: inherit;
+}
+
+.hall__advice::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: var(--tail, 50%);
+  width: 0.9rem;
+  height: 0.9rem;
+  border: solid #8a5a1f;
+  border-width: 0 2px 2px 0;
+  background: inherit;
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .hall__title {
@@ -1172,6 +1264,34 @@ button.structure:focus-visible .structure__name {
     top: 36%;
     width: 25%;
     height: 11.5%;
+  }
+
+  .advisor--monk {
+    left: calc(14 * var(--px));
+    top: calc(512 * var(--px));
+    width: calc(135 * var(--px));
+    height: calc(464 * var(--px));
+  }
+
+  .advisor--merchant {
+    left: calc(149 * var(--px));
+    top: calc(512 * var(--px));
+    width: calc(159 * var(--px));
+    height: calc(180 * var(--px));
+  }
+
+  .advisor--yeoman {
+    left: calc(416 * var(--px));
+    top: calc(500 * var(--px));
+    width: calc(152 * var(--px));
+    height: calc(192 * var(--px));
+  }
+
+  .advisor--knight {
+    left: calc(568 * var(--px));
+    top: calc(512 * var(--px));
+    width: calc(138 * var(--px));
+    height: calc(472 * var(--px));
   }
 }
 
@@ -1253,6 +1373,12 @@ button.structure:focus-visible .structure__name {
 }
 
 @media (max-height: 560px) and (min-width: 701px) {
+  .hall__advice {
+    max-width: 34rem;
+    padding: 0.4rem 0.85rem;
+    font-size: 0.95rem;
+  }
+
   .task-menu__panel {
     width: 30rem;
     padding: 0.6rem 0.8rem;

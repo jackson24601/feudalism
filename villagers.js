@@ -1155,6 +1155,10 @@
     new ResizeObserver(placeVillagers).observe(stage);
   }
 
+  window.manorVillage = {
+    hasBuilt: (name) => structures.some((item) => item.done && item.type.name === name),
+  };
+
   placeVillagers();
   requestAnimationFrame(frame);
   // Animation frames stop in a hidden tab; the timer keeps the work going.
