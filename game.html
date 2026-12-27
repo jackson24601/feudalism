@@ -84,7 +84,15 @@
           <div class="task-menu__choices">
             <button class="task-menu__choice" type="button" data-task="Farm">Farm</button>
             <button class="task-menu__choice" type="button" data-task="Chop Wood">Chop Wood</button>
-            <button class="task-menu__choice" type="button" data-task="Build">Build</button>
+            <button
+              class="task-menu__choice task-menu__choice--build"
+              id="build-toggle"
+              type="button"
+              data-task="Build"
+              aria-expanded="false"
+              aria-controls="build-menu"
+            >Build</button>
+            <ul class="build-menu" id="build-menu" aria-label="Buildings" hidden></ul>
           </div>
           <button class="task-menu__close" type="button">Close</button>
         </div>

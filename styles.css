@@ -515,6 +515,7 @@ body {
   position: absolute;
   width: min(16.5rem, calc(100vw - 1.5rem));
   padding: 0.9rem 0.9rem 0.8rem;
+  overflow-y: auto;
   border: 1px solid rgba(92, 64, 32, 0.35);
   border-radius: 1rem;
   background:
@@ -593,6 +594,87 @@ body {
 .task-menu__close:focus-visible {
   outline: 3px solid #1f4d28;
   outline-offset: 2px;
+}
+
+.task-menu__choice--build::after {
+  content: "";
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-left: 0.55rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.18rem) rotate(45deg);
+}
+
+.task-menu__choice--build[aria-expanded="true"]::after {
+  transform: translateY(0.08rem) rotate(225deg);
+}
+
+.build-menu {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.4rem;
+  border-radius: 0.75rem;
+  background: rgba(90, 64, 36, 0.14);
+  list-style: none;
+}
+
+.build-menu[hidden] {
+  display: none;
+}
+
+.build-menu__option {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  height: 100%;
+  align-content: start;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid rgba(47, 138, 61, 0.55);
+  border-radius: 0.6rem;
+  background: #f4f8e2;
+  color: #1f4d28;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.build-menu__option:hover {
+  background: #e2f2c9;
+}
+
+.build-menu__option.is-selected {
+  outline: 3px solid #1f4d28;
+  outline-offset: 1px;
+}
+
+.build-menu__option:focus-visible {
+  outline: 3px solid #1f4d28;
+  outline-offset: 2px;
+}
+
+.build-menu__option[aria-disabled="true"] {
+  border-color: #aaa69c;
+  background: #d3d0c8;
+  color: #57544d;
+  cursor: not-allowed;
+}
+
+.build-menu__name {
+  font-size: 0.95rem;
+}
+
+.build-menu__cost,
+.build-menu__need {
+  font-size: 0.78rem;
+}
+
+.build-menu__need {
+  color: #8c2f24;
 }
 
 .task-menu__close {
@@ -998,6 +1080,24 @@ body {
     left: auto;
     top: auto;
     width: min(24rem, 100%);
+    max-height: 100%;
+  }
+}
+
+@media (max-height: 560px) and (min-width: 701px) {
+  .task-menu__panel {
+    width: 30rem;
+    padding: 0.6rem 0.8rem;
+  }
+
+  .task-menu__choices {
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: 0.5rem;
+  }
+
+  .build-menu {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
   }
 }
 

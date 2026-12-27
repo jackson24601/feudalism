@@ -7,7 +7,10 @@
   const health = document.getElementById("task-menu-health");
   const status = document.getElementById("task-status");
   const closeButton = menu?.querySelector(".task-menu__close");
+  const buildToggle = document.getElementById("build-toggle");
+  const buildMenu = document.getElementById("build-menu");
   if (!stage || !layer || !menu || !title || !current || !health || !closeButton) return;
+  if (!buildToggle || !buildMenu) return;
 
   const portraitQuery = window.matchMedia("(max-width: 700px)");
   const villagers = [
@@ -41,6 +44,13 @@
       landscape: { x: 0.628, y: 0.466 },
       portrait: { x: 0.718, y: 0.458 },
     },
+  ];
+
+  const buildings = [
+    { name: "Cottage", cost: { wood: 100, food: 500 } },
+    { name: "Farm", cost: { wood: 300, stone: 50 } },
+    { name: "Chapel", cost: { wood: 500, food: 500, stone: 200 } },
+    { name: "Mine", cost: { wood: 600, food: 1000 } },
   ];
 
   const MAX_HIT_POINTS = 10;
@@ -142,6 +152,38 @@
     stock[name] += amount;
     const node = document.querySelector(`[data-resource="${name}"]`);
     if (node) node.textContent = String(stock[name]);
+    if (!buildMenu.hidden) syncBuildMenu();
+  }
+
+  function listResources(amounts) {
+    return Object.entries(amounts)
+      .map(([name, amount]) => {
+        const label = name[0].toUpperCase() + name.slice(1);
+        return `${amount.toLocaleString("en-US")} ${label}`;
+      })
+      .join(", ");
+  }
+
+  // Materials set aside for a villager's current project come back if they
+  // switch, so they count towards whatever that villager builds next.
+  function missingFor(building, villager) {
+    const missing = {};
+    for (const [name, amount] of Object.entries(building.cost)) {
+      const short = amount - stock[name] - (villager.building?.cost[name] || 0);
+      if (short > 0) missing[name] = short;
+    }
+    return missing;
+  }
+
+  function setProject(villager, building) {
+    const before = villager.building;
+    villager.building = building;
+    for (const [name, amount] of Object.entries(before?.cost || {})) {
+      addResource(name, amount);
+    }
+    for (const [name, amount] of Object.entries(building?.cost || {})) {
+      addResource(name, -amount);
+    }
   }
 
   function riverX(y) {
@@ -396,6 +438,8 @@
   }
 
   function taskLabel(id) {
+    const { building } = villagers.find((villager) => villager.id === id);
+    if (building) return `Build ${building.name}`;
     return tasks[id] || "Unassigned";
   }
 
@@ -419,15 +463,17 @@
     if (!button || !panel || portraitQuery.matches || window.innerWidth <= 700) {
       panel.style.left = "";
       panel.style.top = "";
+      panel.style.maxHeight = "";
       return;
     }
     const rect = button.getBoundingClientRect();
-    const panelRect = panel.getBoundingClientRect();
     const margin = 12;
     const bar = document.querySelector(".resource-bar");
     const floor = bar
       ? bar.getBoundingClientRect().top - margin
       : window.innerHeight - margin;
+    panel.style.maxHeight = `${floor - margin}px`;
+    const panelRect = panel.getBoundingClientRect();
     let left = rect.right + 10;
     let top = rect.top - 8;
     if (left + panelRect.width > window.innerWidth - margin) {
@@ -440,6 +486,30 @@
     if (top < margin) top = margin;
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
+  }
+
+  function syncBuildMenu() {
+    const villager = villagers.find((item) => item.id === openId);
+    if (!villager) return;
+    for (const building of buildings) {
+      const { option, need } = building;
+      const chosen = villager.building === building;
+      const missing = listResources(missingFor(building, villager));
+      const blocked = Boolean(missing);
+      option.classList.toggle("is-selected", chosen);
+      option.setAttribute("aria-pressed", String(chosen));
+      option.setAttribute("aria-disabled", String(blocked));
+      need.hidden = !blocked;
+      need.textContent = blocked ? `Missing: ${missing}` : "";
+    }
+  }
+
+  function showBuildMenu(open) {
+    buildMenu.hidden = !open;
+    buildToggle.setAttribute("aria-expanded", String(open));
+    if (open) syncBuildMenu();
+    if (openId) positionMenu();
+    if (open) buildMenu.scrollIntoView({ block: "nearest" });
   }
 
   function openMenu(id) {
@@ -459,7 +529,7 @@
     }
     menu.hidden = false;
     stage.classList.add("menu-open");
-    positionMenu();
+    showBuildMenu(false);
     const selected = menu.querySelector(".task-menu__choice.is-selected");
     (selected || menu.querySelector(".task-menu__choice")).focus();
   }
@@ -472,16 +542,18 @@
     if (lastFocus) lastFocus.focus();
   }
 
-  function assignTask(task) {
+  function assignTask(task, building = null) {
     if (!openId) return;
     const villager = villagers.find((item) => item.id === openId);
-    if (tasks[openId] !== task) {
+    if (building && listResources(missingFor(building, villager))) return;
+    if (tasks[openId] !== task || villager.building !== building) {
       tasks[openId] = task;
+      setProject(villager, building);
       villager.worked = 0;
       syncVillager(villager);
       chooseTarget(villager);
     }
-    if (status) status.textContent = `${villager.name} is assigned to ${task}.`;
+    if (status) status.textContent = `${villager.name} is assigned to ${taskLabel(openId)}.`;
     closeMenu();
   }
 
@@ -494,6 +566,7 @@
     Object.assign(villager, homeOf(villager), {
       button,
       hitPoints: MAX_HIT_POINTS,
+      building: null,
       worked: 0,
       target: null,
       tree: null,
@@ -508,9 +581,28 @@
     });
   }
 
+  for (const building of buildings) {
+    const item = document.createElement("li");
+    item.innerHTML =
+      '<button class="build-menu__option" type="button">' +
+      '<span class="build-menu__name"></span>' +
+      '<span class="build-menu__cost"></span>' +
+      '<span class="build-menu__need" hidden></span>' +
+      "</button>";
+    building.option = item.querySelector("button");
+    building.need = item.querySelector(".build-menu__need");
+    building.option.dataset.building = building.name;
+    item.querySelector(".build-menu__name").textContent = building.name;
+    item.querySelector(".build-menu__cost").textContent = listResources(building.cost);
+    building.option.addEventListener("click", () => assignTask("Build", building));
+    buildMenu.append(item);
+  }
+
   for (const choice of menu.querySelectorAll(".task-menu__choice")) {
+    if (choice === buildToggle) continue;
     choice.addEventListener("click", () => assignTask(choice.dataset.task));
   }
+  buildToggle.addEventListener("click", () => showBuildMenu(buildMenu.hidden));
 
   closeButton.addEventListener("click", closeMenu);
   menu.addEventListener("click", (event) => {
