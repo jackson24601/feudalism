@@ -10,7 +10,16 @@
   const buildToggle = document.getElementById("build-toggle");
   const buildMenu = document.getElementById("build-menu");
   if (!stage || !layer || !menu || !title || !current || !health || !closeButton) return;
-  if (!buildToggle || !buildMenu) return;
+  const choices = menu.querySelector(".task-menu__choices");
+  const farmChoice = menu.querySelector('[data-task="Farm"]');
+  const farmNote = document.getElementById("farm-note");
+  const mineChoice = menu.querySelector('[data-task="Mine"]');
+  const chapelMenu = document.getElementById("chapel-menu");
+  const chapelMonks = document.getElementById("chapel-monks");
+  const trainButton = document.getElementById("train-monk");
+  const trainNeed = document.getElementById("train-monk-need");
+  const hint = document.querySelector(".game__hint");
+  if (!buildToggle || !buildMenu || !farmNote || !mineChoice || !chapelMenu) return;
 
   const portraitQuery = window.matchMedia("(max-width: 700px)");
   const villagers = [
@@ -46,18 +55,56 @@
     },
   ];
 
+  // Sizes are in map pixels. Depth is how much of the height rests on the ground.
   const buildings = [
-    { name: "Cottage", cost: { wood: 100, food: 500 } },
-    { name: "Farm", cost: { wood: 300, stone: 50 } },
-    { name: "Chapel", cost: { wood: 500, food: 500, stone: 200 } },
-    { name: "Mine", cost: { wood: 600, food: 1000 } },
+    {
+      name: "Cottage",
+      cost: { wood: 100, food: 500 },
+      seconds: 120,
+      width: 62,
+      height: 56,
+      depth: 28,
+    },
+    {
+      name: "Farm",
+      cost: { wood: 300, stone: 50 },
+      seconds: 180,
+      width: 108,
+      height: 68,
+      depth: 66,
+    },
+    {
+      name: "Chapel",
+      cost: { wood: 500, food: 500, stone: 200 },
+      seconds: 240,
+      width: 80,
+      height: 109,
+      depth: 40,
+    },
+    {
+      name: "Mine",
+      cost: { wood: 600, food: 1000 },
+      seconds: 300,
+      width: 100,
+      height: 71,
+      depth: 30,
+      once: true,
+      onRock: true,
+    },
+  ];
+  const MONK_COST = { food: 500, gold: 100 };
+  const NEW_NAMES = [
+    "Frida", "Godwin", "Hilda", "Ivo", "Joan", "Kenric", "Lettice", "Maud",
+    "Nicholas", "Osric", "Petra", "Rowena", "Sibyl", "Thurstan", "Wulfric",
   ];
 
   const MAX_HIT_POINTS = 10;
-  const FOOD_YIELD = 10;
-  const FOOD_EVERY_MS = 30000;
-  const WOOD_YIELD = 5;
-  const WOOD_EVERY_MS = 60000;
+  // What each kind of work earns: resource, amount, and how often in milliseconds.
+  const YIELDS = {
+    farming: [["food", 10, 30000]],
+    chopping: [["wood", 5, 60000]],
+    mining: [["stone", 10, 60000], ["iron", 5, 60000], ["gold", 5, 120000]],
+  };
   const FELL_TREE_MS = 120000;
   const WALK_SPEED = 52;
   const STEP_MS = 10;
@@ -67,15 +114,27 @@
   const LABEL_SPACE = 38;
   const HINT_SPACE = 46;
   const ELBOW_ROOM = 50;
+  const NEWS_MS = 7000;
 
   // All positions below are in map pixels, at the villager's feet.
   const lands = {
     landscape: {
       width: 1280,
       height: 720,
-      plots: [
-        [403, 404], [449, 440], [493, 466],
-        [802, 360], [848, 384], [832, 268], [868, 318],
+      // Each starting farm lists the places a villager can stand in it.
+      farms: [
+        [[449, 440], [403, 404], [493, 466]],
+        [[832, 268], [868, 318]],
+        [[848, 384], [802, 360]],
+      ],
+      fields: [
+        [359, 362, 430, 420], [395, 395, 480, 460], [430, 430, 526, 500],
+        [750, 218, 885, 322], [743, 322, 925, 392],
+      ],
+      manorSpace: [590, 232, 686, 372],
+      mine: [752, 476],
+      pits: [
+        [688, 494], [816, 494], [752, 518], [872, 480], [700, 548], [804, 548],
       ],
       river: [
         [578, 172], [594, 205], [592, 228], [565, 255], [547, 280], [543, 308],
@@ -91,9 +150,19 @@
     portrait: {
       width: 720,
       height: 1280,
-      plots: [
-        [135, 700], [180, 822], [234, 768],
-        [522, 632], [590, 655], [572, 432], [586, 528],
+      farms: [
+        [[180, 822], [135, 700], [234, 768]],
+        [[572, 432], [586, 528]],
+        [[522, 632], [590, 655]],
+      ],
+      fields: [
+        [98, 632, 190, 730], [120, 690, 250, 800], [165, 770, 312, 886],
+        [500, 375, 640, 560], [500, 555, 640, 678],
+      ],
+      manorSpace: [318, 425, 432, 630],
+      mine: [500, 815],
+      pits: [
+        [425, 838], [576, 838], [500, 862], [390, 782], [440, 906], [560, 906],
       ],
       river: [
         [318, 275], [345, 340], [340, 370], [318, 410], [290, 470], [283, 520],
@@ -124,8 +193,10 @@
   }
 
   const tasks = Object.create(null);
+  let structures = [];
   let layout = portraitQuery.matches ? "portrait" : "landscape";
   let openId = null;
+  let openChapel = null;
   let lastFocus = null;
 
   function mapView() {
@@ -143,6 +214,7 @@
   }
 
   function homeOf(villager) {
+    if (villager.cottage) return besideBuilding(villager.cottage);
     const spot = villager[layout];
     const land = lands[layout];
     return { x: spot.x * land.width, y: spot.y * land.height };
@@ -153,6 +225,13 @@
     const node = document.querySelector(`[data-resource="${name}"]`);
     if (node) node.textContent = String(stock[name]);
     if (!buildMenu.hidden) syncBuildMenu();
+    if (openChapel) syncChapelMenu();
+  }
+
+  function addResources(amounts, sign) {
+    for (const [name, amount] of Object.entries(amounts)) {
+      addResource(name, sign * amount);
+    }
   }
 
   function listResources(amounts) {
@@ -164,26 +243,290 @@
       .join(", ");
   }
 
-  // Materials set aside for a villager's current project come back if they
-  // switch, so they count towards whatever that villager builds next.
-  function missingFor(building, villager) {
+  function missingFor(cost, returned = {}) {
     const missing = {};
-    for (const [name, amount] of Object.entries(building.cost)) {
-      const short = amount - stock[name] - (villager.building?.cost[name] || 0);
+    for (const [name, amount] of Object.entries(cost)) {
+      const short = amount - stock[name] - (returned[name] || 0);
       if (short > 0) missing[name] = short;
     }
-    return missing;
+    return listResources(missing);
   }
 
-  function setProject(villager, building) {
-    const before = villager.building;
-    villager.building = building;
-    for (const [name, amount] of Object.entries(before?.cost || {})) {
-      addResource(name, amount);
+  // Says why a villager cannot start a building, or nothing if they can. Their
+  // unfinished project would be given up, so its materials and land count as free.
+  function obstacleTo(type, villager) {
+    const others = structures.filter((item) => item !== villager.project);
+    const built = type.once && others.find((item) => item.type === type);
+    if (built) return built.done ? "Already built" : "Already being built";
+    const missing = missingFor(type.cost, villager.project?.type.cost);
+    if (findSite(type, villager, others)) return missing && `Missing: ${missing}`;
+    return missing
+      ? `Missing: ${missing}, cleared land`
+      : "Missing: cleared land. Chop down more trees.";
+  }
+
+  function overlaps(a, b) {
+    return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  }
+
+  function groundOf(type, spot, margin = 0) {
+    return [
+      spot.x - type.width / 2 - margin,
+      spot.y - type.depth - margin,
+      spot.x + type.width / 2 + margin,
+      spot.y + margin,
+    ];
+  }
+
+  // Trees behind a building only need their trunks off its land; trees in front
+  // must not poke through its walls.
+  function treesInTheWay(type, spot) {
+    const ground = groundOf(type, spot, 6);
+    const outline = groundOf({ ...type, depth: type.height }, spot);
+    return lands[layout].trees.filter((tree) => {
+      if (tree.felled) return false;
+      const { x, y, half } = tree;
+      if (y <= spot.y) return x > ground[0] && x < ground[2] && y > ground[1];
+      return overlaps(outline, [x - half * 0.7, y - half * 2, x + half * 0.7, y]);
+    });
+  }
+
+  function isOpenGround(type, spot, others, scale, homes) {
+    const land = lands[layout];
+    const ground = groundOf(type, spot);
+    const outline = groundOf({ ...type, depth: type.height }, spot);
+    const bank = type.width / 2 + 24;
+    // Whoever lives in a cottage waits beside it, and must not block the manor.
+    const porch = type.name === "Cottage" ? 46 : 0;
+    const withPorch = [outline[0] - porch, outline[1], outline[2] + porch, outline[3]];
+    // Leaves room for the name that hangs under a chapel.
+    const label = 24 / scale;
+    const spread = (kind, at) => {
+      const box = groundOf({ ...kind, depth: kind.height }, at, 4);
+      if (kind.name === "Chapel") box[3] += label;
+      return box;
+    };
+    return (
+      [ground[1], spot.y].every((y) => Math.abs(spot.x - riverX(y)) > bank) &&
+      sameBank({ x: spot.x, y: ground[1] }, spot) &&
+      !overlaps(withPorch, land.manorSpace) &&
+      !land.pits.some(([x, y]) =>
+        overlaps(outline, [x - 18, y - 40, x + 18, y + LABEL_SPACE / scale]),
+      ) &&
+      ![...land.solids, ...land.fields].some((box) => overlaps(ground, box)) &&
+      !others.some(
+        (item) =>
+          item.sites[layout] &&
+          overlaps(spread(type, spot), spread(item.type, item.sites[layout])),
+      ) &&
+      !homes.some(({ x, y }) => overlaps(outline, [x - 18, y - 24, x + 18, y + 12]))
+    );
+  }
+
+  function isBuildingInView(type, spot, view) {
+    const inset = Math.max(0, type.width / 2 - 30 / view.scale);
+    return [-inset, inset].every((dx) =>
+      isReachable({ x: spot.x + dx, y: spot.y }, view, type.height * view.scale),
+    );
+  }
+
+  // Building land always takes in the stump of at least one of the given trees.
+  function sitesAround(type, trees, others) {
+    const spots = [];
+    const { scale } = mapView();
+    const homes = villagers
+      .filter(({ cottage }) => !cottage || cottage.sites[layout])
+      .map(homeOf);
+    for (const tree of trees) {
+      for (const dy of [2, type.depth / 2, type.depth - 2]) {
+        for (const dx of [0, -0.25, 0.25, -0.45, 0.45]) {
+          const spot = { x: tree.x + dx * type.width, y: tree.y + dy };
+          if (isOpenGround(type, spot, others, scale, homes)) spots.push(spot);
+        }
+      }
     }
-    for (const [name, amount] of Object.entries(building?.cost || {})) {
-      addResource(name, -amount);
+    return spots;
+  }
+
+  function findSite(type, from, others) {
+    const land = lands[layout];
+    if (type.onRock) return { x: land.mine[0], y: land.mine[1] };
+    const view = mapView();
+    const cleared = land.trees.filter((tree) => tree.felled);
+    return sitesAround(type, cleared, others)
+      .map((spot) => ({ spot, cost: walkCost(from, spot) }))
+      .sort((a, b) => a.cost - b.cost)
+      .find(
+        ({ spot }) =>
+          !treesInTheWay(type, spot).length && isBuildingInView(type, spot, view),
+      )?.spot;
+  }
+
+  function fell(tree) {
+    tree.felled = true;
+    window.manorMap?.clearTree(layout, tree.id);
+  }
+
+  // A building that already stands keeps its place when the other map comes in,
+  // even if that map still has trees there.
+  function claimSite(type, from, others) {
+    const view = mapView();
+    const site = findSite(type, from, others);
+    if (site) return site;
+    const spots = sitesAround(type, lands[layout].trees, others);
+    const spot =
+      nearest(from, spots.filter((item) => isBuildingInView(type, item, view))) ||
+      nearest(from, spots);
+    treesInTheWay(type, spot).forEach(fell);
+    return spot;
+  }
+
+  function besideBuilding({ type, sites }) {
+    const site = sites[layout];
+    const view = mapView();
+    const spots = [-1, 1].map((side) => ({
+      x: site.x + side * (type.width / 2 + 14),
+      y: site.y + 4,
+      facing: -side,
+    }));
+    return (
+      spots.find(
+        (spot) =>
+          isReachable(spot, view, 0) && Math.abs(spot.x - riverX(spot.y)) > 26,
+      ) || spots[0]
+    );
+  }
+
+  function startProject(villager, type) {
+    const site = findSite(type, villager, structures);
+    const node = document.createElement(type.name === "Chapel" ? "button" : "div");
+    const art = `<img src="assets/building-${type.name.toLowerCase()}.webp" alt="" />`;
+    node.className = "structure is-unfinished";
+    node.innerHTML =
+      `<span class="structure__plan">${art}</span>` +
+      `<span class="structure__art">${art}</span>` +
+      '<span class="structure__progress"><span></span></span>' +
+      '<span class="structure__time"></span>';
+    if (type.name === "Chapel") {
+      node.type = "button";
+      node.disabled = true;
     }
+    const structure = {
+      type,
+      node,
+      sites: { [layout]: site },
+      worked: 0,
+      done: false,
+      monks: [],
+    };
+    villager.project = structure;
+    structures.push(structure);
+    layer.append(node);
+    addResources(type.cost, -1);
+    drawStructure(structure, mapView());
+    syncProgress(structure);
+  }
+
+  function abandonProject(villager) {
+    const { project } = villager;
+    if (!project) return;
+    villager.project = null;
+    structures = structures.filter((item) => item !== project);
+    project.node.remove();
+    addResources(project.type.cost, 1);
+  }
+
+  function syncProgress({ type, node, worked }) {
+    const left = Math.max(0, Math.ceil(type.seconds - worked / 1000));
+    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    node.style.setProperty("--built", `${(worked / (type.seconds * 10)).toFixed(1)}%`);
+    node.querySelector(".structure__time").textContent = time;
+  }
+
+  function drawAt(node, spot, view) {
+    node.style.left = `${view.originX + spot.x * view.scale}px`;
+    node.style.top = `${view.originY + spot.y * view.scale}px`;
+    node.style.zIndex = String(Math.round(spot.y));
+  }
+
+  function drawStructure({ type, node, sites, monks }, view) {
+    const site = sites[layout];
+    drawAt(node, site, view);
+    node.style.width = `${type.width * view.scale}px`;
+    node.style.height = `${type.height * view.scale}px`;
+    // Fields lie flat, so whoever works in one is drawn over it.
+    if (type.name === "Farm") node.style.zIndex = String(Math.round(site.y - type.height));
+    monks.forEach((monk, i) => drawAt(monk, monkSpot(type, site, i, view), view));
+  }
+
+  function monkSpot(type, site, i, view) {
+    const reach = Math.max(type.width / 2 + 16, 54 / view.scale);
+    const spots = [
+      [-reach, 8], [reach, 8], [-reach * 0.5, 30], [reach * 0.5, 30],
+      [-reach - 34, 22], [reach + 34, 22],
+    ].map(([dx, dy]) => ({ x: site.x + dx, y: site.y + dy }));
+    const open = spots.filter(
+      (spot) =>
+        isReachable(spot, view, 0) &&
+        Math.abs(spot.x - riverX(spot.y)) > 26 &&
+        !isOnSolid(spot),
+    );
+    const row = open.length ? open : spots;
+    const spot = row[i % row.length];
+    return { x: spot.x, y: spot.y + Math.floor(i / row.length) * 12 };
+  }
+
+  function finishProject(villager) {
+    const structure = villager.project;
+    const { type, node } = structure;
+    structure.done = true;
+    villager.project = null;
+    delete tasks[villager.id];
+    node.classList.remove("is-unfinished");
+    node.querySelector(".structure__plan").remove();
+    node.querySelector(".structure__progress").remove();
+    node.querySelector(".structure__time").remove();
+
+    let news = `${villager.name} finished the ${type.name}.`;
+    if (type.name === "Cottage") {
+      news += ` ${addVillager(structure).name} has joined the village.`;
+    } else if (type.name === "Farm") {
+      news += " One more villager can farm.";
+    } else if (type.name === "Chapel") {
+      node.disabled = false;
+      node.setAttribute("aria-label", "Open the chapel");
+      node.setAttribute("aria-haspopup", "dialog");
+      node.insertAdjacentHTML(
+        "beforeend",
+        '<span class="structure__name" aria-hidden="true">Chapel</span>',
+      );
+      node.addEventListener("click", () => openChapelMenu(structure));
+      news += " Click it to train monks.";
+    } else {
+      mineChoice.hidden = false;
+      choices.classList.add("has-mine");
+      news += " Villagers can now be assigned to Mine.";
+    }
+    announce(news);
+    syncVillager(villager);
+    chooseTarget(villager);
+    if (openId) {
+      syncMenu();
+      positionMenu();
+    }
+  }
+
+  const restingHint = hint?.textContent;
+  let hintTimer = 0;
+
+  function announce(news) {
+    if (status) status.textContent = news;
+    if (!hint) return;
+    hint.textContent = news;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      hint.textContent = restingHint;
+    }, NEWS_MS);
   }
 
   function riverX(y) {
@@ -203,7 +546,10 @@
   }
 
   function isOnSolid(spot) {
-    return lands[layout].solids.some(
+    const raised = structures
+      .filter((item) => item.sites[layout])
+      .map((item) => groundOf(item.type, item.sites[layout]));
+    return [...lands[layout].solids, ...raised].some(
       ([x0, y0, x1, y1]) =>
         spot.x > x0 - 10 && spot.x < x1 + 10 && spot.y > y0 && spot.y < y1 + 2,
     );
@@ -223,13 +569,17 @@
     );
   }
 
+  function walkCost(villager, spot) {
+    const distance = Math.hypot(spot.x - villager.x, spot.y - villager.y);
+    // There is no bridge, so the far bank is only a last resort.
+    return sameBank(villager, spot) ? distance : distance + 10000;
+  }
+
   function nearest(villager, spots) {
     let best = null;
     let bestCost = Infinity;
     for (const spot of spots) {
-      let cost = Math.hypot(spot.x - villager.x, spot.y - villager.y);
-      // There is no bridge, so the far bank is only a last resort.
-      if (!sameBank(villager, spot)) cost += 10000;
+      const cost = walkCost(villager, spot);
       if (cost < bestCost) {
         best = spot;
         bestCost = cost;
@@ -253,19 +603,90 @@
     });
   }
 
+  function allFarms() {
+    const started = lands[layout].farms.map((spots, id) => ({ spots, plot: id + 1 }));
+    const built = structures
+      .filter((item) => item.done && item.type.name === "Farm")
+      .map((item) => ({
+        spots: [[item.sites[layout].x, item.sites[layout].y - item.type.depth * 0.4]],
+        plot: item,
+      }));
+    return [...started, ...built];
+  }
+
+  function freeFarms(villager) {
+    const taken = new Set(
+      villagers.filter((other) => other !== villager).map((other) => other.plot),
+    );
+    return allFarms().filter((farm) => !taken.has(farm.plot));
+  }
+
   function findPlot(villager) {
     const view = mapView();
     const height = figureHeight(villager);
     const others = villagers.filter((other) => other !== villager);
-    const taken = new Set(others.map((other) => other.plot));
-    const free = lands[layout].plots
-      .map(([x, y], id) => ({ x, y, plot: id + 1, facing: 1 }))
-      .filter((spot) => !taken.has(spot.plot));
+    const free = freeFarms(villager).flatMap(({ spots, plot }) =>
+      spots.map(([x, y]) => ({ x, y, plot, facing: 1, pose: "farming" })),
+    );
     const visible = free.filter((spot) => isReachable(spot, view, height));
     const roomy = visible.filter(
       (spot) => sameBank(villager, spot) && !isCrowded(spot, others, view, height),
     );
     return [roomy, visible, free].map((spots) => nearest(villager, spots)).find(Boolean);
+  }
+
+  // Someone may be working right by a villager's home, so wait where there is room.
+  function findRest(villager) {
+    const home = homeOf(villager);
+    const view = mapView();
+    const height = figureHeight(villager);
+    const others = villagers.filter((other) => other !== villager);
+    const step = (ELBOW_ROOM + 4) / view.scale;
+    const spots = [home];
+    if (villager.cottage) {
+      const site = villager.cottage.sites[layout];
+      spots.push({ x: 2 * site.x - home.x, y: home.y }, { x: site.x, y: site.y + 30 });
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [1, 1], [-1, 1], [2, 0], [-2, 0]]) {
+      spots.push({ x: home.x + dx * step, y: home.y + dy * step });
+    }
+    return (
+      spots.find(
+        (spot) =>
+          isReachable(spot, view, height) &&
+          Math.abs(spot.x - riverX(spot.y)) > 26 &&
+          sameBank(spot, home) &&
+          (spot === home || !isOnSolid(spot)) &&
+          !isCrowded(spot, others, view, height),
+      ) || home
+    );
+  }
+
+  function findPit(villager) {
+    const { pits, mine } = lands[layout];
+    const taken = new Set(
+      villagers.filter((other) => other !== villager).map((other) => other.pit),
+    );
+    let pit = 1;
+    while (taken.has(pit)) pit += 1;
+    const [x, y] = pits[(pit - 1) % pits.length];
+    const row = Math.floor((pit - 1) / pits.length);
+    return {
+      x: x + row * 12,
+      y: y + row * 9,
+      facing: x > mine[0] ? -1 : 1,
+      pit,
+      pose: "mining",
+    };
+  }
+
+  function findWorkOn({ type, sites }) {
+    const site = sites[layout];
+    const spot =
+      type.name === "Farm"
+        ? { x: site.x, y: site.y - type.depth * 0.4, facing: 1 }
+        : besideBuilding({ type, sites });
+    return { ...spot, pose: "building" };
   }
 
   function findTree(villager) {
@@ -282,6 +703,7 @@
           y: tree.y + 2,
           facing: -side,
           tree,
+          pose: "chopping",
         }))
         .filter(
           (spot) =>
@@ -301,7 +723,7 @@
   function setPose(villager, pose) {
     if (villager.pose === pose) return;
     villager.pose = pose;
-    for (const name of ["walking", "farming", "chopping"]) {
+    for (const name of ["walking", "farming", "chopping", "building", "mining"]) {
       villager.button.classList.toggle(`is-${name}`, name === pose);
     }
   }
@@ -315,16 +737,20 @@
   function chooseTarget(villager) {
     villager.tree = null;
     villager.plot = null;
+    villager.pit = null;
     villager.target = null;
     const task = tasks[villager.id];
     let target = null;
     if (task === "Farm") target = findPlot(villager);
     else if (task === "Chop Wood") target = findTree(villager);
-    else target = homeOf(villager);
+    else if (task === "Mine") target = findPit(villager);
+    else if (villager.project) target = findWorkOn(villager.project);
+    else target = findRest(villager);
     if (target) {
       villager.target = target;
       villager.tree = target.tree || null;
       villager.plot = target.plot || null;
+      villager.pit = target.pit || null;
       if (Math.abs(target.x - villager.x) > 1) {
         face(villager, target.x < villager.x ? -1 : 1);
       }
@@ -336,9 +762,7 @@
   function arrive(villager) {
     villager.arrived = true;
     if (villager.target.facing) face(villager, villager.target.facing);
-    if (villager.tree) setPose(villager, "chopping");
-    else if (villager.plot) setPose(villager, "farming");
-    else setPose(villager, "idle");
+    setPose(villager, villager.target.pose || "idle");
   }
 
   function walk(villager) {
@@ -357,27 +781,29 @@
   }
 
   function work(villager) {
-    if (!villager.tree && !villager.plot) return;
+    const { pose } = villager.target;
+    if (!pose) return;
     villager.worked += STEP_MS;
-    if (villager.plot) {
-      if (villager.worked % FOOD_EVERY_MS === 0) addResource("food", FOOD_YIELD);
-      return;
+    for (const [name, amount, every] of YIELDS[pose] || []) {
+      if (villager.worked % every === 0) addResource(name, amount);
     }
-    if (villager.worked % WOOD_EVERY_MS === 0) addResource("wood", WOOD_YIELD);
-    const tree = villager.tree;
-    tree.chopped += STEP_MS;
-    if (tree.chopped >= FELL_TREE_MS) {
-      tree.felled = true;
-      window.manorMap?.clearTree(layout, tree.id);
-      chooseTarget(villager);
+    if (pose === "chopping") {
+      const { tree } = villager;
+      tree.chopped += STEP_MS;
+      if (tree.chopped >= FELL_TREE_MS) {
+        fell(tree);
+        if (!buildMenu.hidden) syncBuildMenu();
+        chooseTarget(villager);
+      }
+    } else if (pose === "building") {
+      const { project } = villager;
+      project.worked += STEP_MS;
+      if (project.worked >= project.type.seconds * 1000) finishProject(villager);
     }
   }
 
   function draw(villager, view) {
-    const { button, x, y } = villager;
-    button.style.left = `${view.originX + x * view.scale}px`;
-    button.style.top = `${view.originY + y * view.scale}px`;
-    button.style.zIndex = String(Math.round(y));
+    drawAt(villager.button, villager, view);
   }
 
   let clock = performance.now();
@@ -400,6 +826,7 @@
         }
       }
     }
+    for (const { project } of villagers) if (project) syncProgress(project);
     if (!moving.size) return;
     const view = mapView();
     for (const villager of moving) draw(villager, view);
@@ -410,17 +837,45 @@
     requestAnimationFrame(frame);
   }
 
+  // Trees differ between the two maps, so clear as many here as were cleared there.
+  function matchClearing(count) {
+    const view = mapView();
+    const { trees } = lands[layout];
+    const homes = villagers.filter((villager) => !villager.cottage).map(homeOf);
+    const distance = (tree) =>
+      Math.min(...homes.map((home) => Math.hypot(home.x - tree.x, home.y - tree.y)));
+    const short = count - trees.filter((tree) => tree.felled).length;
+    if (short <= 0) return;
+    trees
+      .filter((tree) => !tree.felled && isReachable(tree, view, 0))
+      .sort((a, b) => distance(a) - distance(b))
+      .slice(0, short)
+      .forEach(fell);
+  }
+
   // The two maps are drawn differently, so everyone resumes at a matching spot.
   function changeLayout() {
+    const cleared = lands[layout].trees.filter((tree) => tree.felled).length;
     layout = portraitQuery.matches ? "portrait" : "landscape";
+    matchClearing(cleared);
+    structures.forEach((structure, i) => {
+      if (structure.sites[layout]) return;
+      const others = structures.filter((item) => item !== structure);
+      structure.sites[layout] = claimSite(structure.type, homeOf(villagers[i % 5]), others);
+    });
     for (const villager of villagers) {
       villager.tree = null;
       villager.plot = null;
+      villager.pit = null;
       villager.target = null;
-      Object.assign(villager, homeOf(villager));
+      const { x, y } = homeOf(villager);
+      Object.assign(villager, { x, y });
     }
     for (const villager of villagers) {
-      if (!tasks[villager.id]) continue;
+      if (!tasks[villager.id]) {
+        setPose(villager, "idle");
+        continue;
+      }
       chooseTarget(villager);
       if (!villager.target) continue;
       villager.x = villager.target.x;
@@ -432,14 +887,15 @@
   function placeVillagers() {
     if (portraitQuery.matches !== (layout === "portrait")) changeLayout();
     const view = mapView();
+    for (const structure of structures) drawStructure(structure, view);
     for (const villager of villagers) draw(villager, view);
-    if (openId) positionMenu();
+    positionMenu();
     stage.classList.add("has-villagers");
   }
 
   function taskLabel(id) {
-    const { building } = villagers.find((villager) => villager.id === id);
-    if (building) return `Build ${building.name}`;
+    const { project } = villagers.find((villager) => villager.id === id);
+    if (project) return `Build ${project.type.name}`;
     return tasks[id] || "Unassigned";
   }
 
@@ -458,9 +914,10 @@
   }
 
   function positionMenu() {
-    const button = layer.querySelector(`[data-villager="${openId}"]`);
-    const panel = menu.querySelector(".task-menu__panel");
-    if (!button || !panel || portraitQuery.matches || window.innerWidth <= 700) {
+    const button = openChapel?.node || layer.querySelector(`[data-villager="${openId}"]`);
+    if (!button) return;
+    const panel = (openChapel ? chapelMenu : menu).querySelector(".task-menu__panel");
+    if (portraitQuery.matches || window.innerWidth <= 700) {
       panel.style.left = "";
       panel.style.top = "";
       panel.style.maxHeight = "";
@@ -491,16 +948,15 @@
   function syncBuildMenu() {
     const villager = villagers.find((item) => item.id === openId);
     if (!villager) return;
-    for (const building of buildings) {
-      const { option, need } = building;
-      const chosen = villager.building === building;
-      const missing = listResources(missingFor(building, villager));
-      const blocked = Boolean(missing);
+    for (const type of buildings) {
+      const { option, need } = type;
+      const chosen = villager.project?.type === type;
+      const obstacle = chosen ? "" : obstacleTo(type, villager);
       option.classList.toggle("is-selected", chosen);
       option.setAttribute("aria-pressed", String(chosen));
-      option.setAttribute("aria-disabled", String(blocked));
-      need.hidden = !blocked;
-      need.textContent = blocked ? `Missing: ${missing}` : "";
+      option.setAttribute("aria-disabled", String(Boolean(obstacle)));
+      need.hidden = !obstacle;
+      need.textContent = obstacle;
     }
   }
 
@@ -508,8 +964,29 @@
     buildMenu.hidden = !open;
     buildToggle.setAttribute("aria-expanded", String(open));
     if (open) syncBuildMenu();
-    if (openId) positionMenu();
+    positionMenu();
     if (open) buildMenu.scrollIntoView({ block: "nearest" });
+  }
+
+  function syncMenu() {
+    const villager = villagers.find((item) => item.id === openId);
+    const task = taskLabel(openId);
+    title.textContent = villager.name;
+    current.textContent = task === "Unassigned" ? "No task yet" : `Currently: ${task}`;
+    health.textContent = `Hit points: ${villager.hitPoints} / ${MAX_HIT_POINTS}`;
+    for (const choice of menu.querySelectorAll(".task-menu__choice")) {
+      const selected = choice.dataset.task === tasks[openId];
+      choice.classList.toggle("is-selected", selected);
+      choice.setAttribute("aria-pressed", selected ? "true" : "false");
+    }
+    const total = allFarms().length;
+    const free = allFarms().filter(
+      (farm) => !villagers.some((other) => other.plot === farm.plot),
+    ).length;
+    const full = !freeFarms(villager).length;
+    farmChoice.setAttribute("aria-disabled", String(full));
+    farmNote.textContent = full ? `All ${total} farms in use` : `${free} of ${total} farms free`;
+    if (!buildMenu.hidden) syncBuildMenu();
   }
 
   function openMenu(id) {
@@ -518,15 +995,7 @@
     if (!villager || !button) return;
     openId = id;
     lastFocus = button;
-    title.textContent = villager.name;
-    const task = taskLabel(id);
-    current.textContent = task === "Unassigned" ? "No task yet" : `Currently: ${task}`;
-    health.textContent = `Hit points: ${villager.hitPoints} / ${MAX_HIT_POINTS}`;
-    for (const choice of menu.querySelectorAll(".task-menu__choice")) {
-      const selected = choice.dataset.task === tasks[id];
-      choice.classList.toggle("is-selected", selected);
-      choice.setAttribute("aria-pressed", selected ? "true" : "false");
-    }
+    syncMenu();
     menu.hidden = false;
     stage.classList.add("menu-open");
     showBuildMenu(false);
@@ -534,21 +1003,57 @@
     (selected || menu.querySelector(".task-menu__choice")).focus();
   }
 
+  function syncChapelMenu() {
+    const count = openChapel.monks.length;
+    const missing = missingFor(MONK_COST);
+    chapelMonks.textContent = count ? `Monks trained here: ${count}` : "No monks yet";
+    trainButton.setAttribute("aria-disabled", String(Boolean(missing)));
+    trainNeed.hidden = !missing;
+    trainNeed.textContent = missing && `Missing: ${missing}`;
+  }
+
+  function openChapelMenu(structure) {
+    openChapel = structure;
+    lastFocus = structure.node;
+    syncChapelMenu();
+    chapelMenu.hidden = false;
+    stage.classList.add("menu-open");
+    positionMenu();
+    trainButton.focus();
+  }
+
+  function trainMonk() {
+    if (!openChapel || missingFor(MONK_COST)) return;
+    const monk = document.createElement("div");
+    monk.className = "monk";
+    monk.innerHTML =
+      '<img src="assets/monk.webp" alt="" /><span class="monk__name">Monk</span>';
+    openChapel.monks.push(monk);
+    layer.append(monk);
+    drawStructure(openChapel, mapView());
+    addResources(MONK_COST, -1);
+    announce("A monk has been trained at the chapel.");
+  }
+
   function closeMenu() {
-    if (menu.hidden) return;
+    if (menu.hidden && chapelMenu.hidden) return;
     menu.hidden = true;
+    chapelMenu.hidden = true;
     stage.classList.remove("menu-open");
     openId = null;
+    openChapel = null;
     if (lastFocus) lastFocus.focus();
   }
 
-  function assignTask(task, building = null) {
+  function assignTask(task, type = null) {
     if (!openId) return;
     const villager = villagers.find((item) => item.id === openId);
-    if (building && listResources(missingFor(building, villager))) return;
-    if (tasks[openId] !== task || villager.building !== building) {
+    if (task === "Farm" && !freeFarms(villager).length) return;
+    if (tasks[openId] !== task || villager.project?.type !== (type || undefined)) {
+      if (type && obstacleTo(type, villager)) return;
+      abandonProject(villager);
+      if (type) startProject(villager, type);
       tasks[openId] = task;
-      setProject(villager, building);
       villager.worked = 0;
       syncVillager(villager);
       chooseTarget(villager);
@@ -557,20 +1062,22 @@
     closeMenu();
   }
 
-  for (const villager of villagers) {
-    const button = layer.querySelector(`[data-villager="${villager.id}"]`);
-    if (!button) continue;
+  function setUpVillager(villager, button) {
     button.querySelector(".villager__figure").innerHTML =
       '<img src="assets/villager-peasant.png" alt="" width="78" height="140" />' +
       '<span class="villager__action"></span>';
-    Object.assign(villager, homeOf(villager), {
+    const { x, y } = homeOf(villager);
+    Object.assign(villager, {
+      x,
+      y,
       button,
       hitPoints: MAX_HIT_POINTS,
-      building: null,
+      project: null,
       worked: 0,
       target: null,
       tree: null,
       plot: null,
+      pit: null,
       arrived: false,
     });
     syncVillager(villager);
@@ -581,11 +1088,35 @@
     });
   }
 
+  function addVillager(cottage) {
+    const count = villagers.filter((villager) => villager.cottage).length;
+    const round = Math.floor(count / NEW_NAMES.length) + 1;
+    const name = NEW_NAMES[count % NEW_NAMES.length] + (round > 1 ? ` ${round}` : "");
+    const villager = { id: `newcomer-${count + 1}`, name, cottage };
+    const button = villagers[0].button.cloneNode(true);
+    button.className = "villager";
+    button.removeAttribute("style");
+    button.dataset.villager = villager.id;
+    button.querySelector(".villager__name").textContent = name;
+    layer.append(button);
+    villagers.push(villager);
+    setUpVillager(villager, button);
+    const { x, y } = findRest(villager);
+    Object.assign(villager, { x, y });
+    draw(villager, mapView());
+    return villager;
+  }
+
+  for (const villager of villagers) {
+    setUpVillager(villager, layer.querySelector(`[data-villager="${villager.id}"]`));
+  }
+
   for (const building of buildings) {
     const item = document.createElement("li");
     item.innerHTML =
       '<button class="build-menu__option" type="button">' +
       '<span class="build-menu__name"></span>' +
+      '<span class="build-menu__time"></span>' +
       '<span class="build-menu__cost"></span>' +
       '<span class="build-menu__need" hidden></span>' +
       "</button>";
@@ -593,6 +1124,7 @@
     building.need = item.querySelector(".build-menu__need");
     building.option.dataset.building = building.name;
     item.querySelector(".build-menu__name").textContent = building.name;
+    item.querySelector(".build-menu__time").textContent = `${building.seconds} seconds`;
     item.querySelector(".build-menu__cost").textContent = listResources(building.cost);
     building.option.addEventListener("click", () => assignTask("Build", building));
     buildMenu.append(item);
@@ -604,10 +1136,14 @@
   }
   buildToggle.addEventListener("click", () => showBuildMenu(buildMenu.hidden));
 
+  trainButton.addEventListener("click", trainMonk);
   closeButton.addEventListener("click", closeMenu);
-  menu.addEventListener("click", (event) => {
-    if (event.target === menu) closeMenu();
-  });
+  chapelMenu.querySelector(".task-menu__close").addEventListener("click", closeMenu);
+  for (const backdrop of [menu, chapelMenu]) {
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) closeMenu();
+    });
+  }
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeMenu();

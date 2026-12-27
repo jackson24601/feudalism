@@ -430,19 +430,25 @@ body {
 
 .villager.is-walking .villager__figure,
 .villager.is-farming .villager__figure,
-.villager.is-chopping .villager__figure {
+.villager.is-chopping .villager__figure,
+.villager.is-building .villager__figure,
+.villager.is-mining .villager__figure {
   animation: none;
 }
 
 .villager.is-walking img,
 .villager.is-farming img,
-.villager.is-chopping img {
+.villager.is-chopping img,
+.villager.is-building img,
+.villager.is-mining img {
   visibility: hidden;
 }
 
 .villager.is-walking .villager__action,
 .villager.is-farming .villager__action,
-.villager.is-chopping .villager__action {
+.villager.is-chopping .villager__action,
+.villager.is-building .villager__action,
+.villager.is-mining .villager__action {
   display: block;
 }
 
@@ -450,12 +456,14 @@ body {
   animation: villager-walk 0.56s step-end infinite;
 }
 
-.villager.is-farming .villager__action {
+.villager.is-farming .villager__action,
+.villager.is-mining .villager__action {
   background-position-x: 44.444%;
   animation: villager-hoe 1.7s step-end infinite;
 }
 
-.villager.is-chopping .villager__action {
+.villager.is-chopping .villager__action,
+.villager.is-building .villager__action {
   background-position-x: 88.889%;
   animation: villager-chop 1.25s step-end infinite;
 }
@@ -498,6 +506,123 @@ body {
 .villager:focus-visible .villager__name {
   outline: 3px solid #dff7c8;
   outline-offset: 2px;
+}
+
+.structure {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -100%);
+}
+
+.structure__plan,
+.structure__art {
+  position: absolute;
+  inset: 0;
+}
+
+.structure img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.structure__plan {
+  opacity: 0.4;
+  filter: grayscale(1) brightness(1.35);
+}
+
+.structure__art {
+  filter: drop-shadow(0 2px 2px rgba(12, 28, 14, 0.5));
+}
+
+.structure.is-unfinished .structure__art {
+  clip-path: inset(calc(100% - var(--built, 0%)) 0 0 0);
+}
+
+.structure__progress {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.2rem);
+  width: 3.4rem;
+  height: 0.5rem;
+  overflow: hidden;
+  border: 1px solid #f7e6bd;
+  border-radius: 999px;
+  background: rgba(30, 24, 14, 0.85);
+  transform: translateX(-50%);
+}
+
+.structure__progress span {
+  display: block;
+  width: var(--built, 0%);
+  height: 100%;
+  background: #f0b93a;
+}
+
+.structure__time,
+.structure__name,
+.monk__name {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(82, 52, 22, 0.9);
+  color: #fff3d6;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.structure__time {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.85rem);
+  transform: translateX(-50%);
+}
+
+.structure__name {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  font-size: 0.76rem;
+  transform: translateX(-50%);
+}
+
+button.structure:not(:disabled) {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+button.structure:not(:disabled):hover .structure__art,
+button.structure:focus-visible .structure__art {
+  filter: brightness(1.15) drop-shadow(0 0 6px rgba(255, 222, 140, 0.9));
+}
+
+button.structure:focus-visible {
+  outline: none;
+}
+
+button.structure:focus-visible .structure__name {
+  outline: 3px solid #dff7c8;
+  outline-offset: 2px;
+}
+
+.monk {
+  --figure-h: 4.1rem;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  transform: translate(-50%, calc(-1 * var(--figure-h)));
+}
+
+.monk img {
+  display: block;
+  height: var(--figure-h);
+  filter: drop-shadow(0 3px 2px rgba(12, 28, 14, 0.5));
 }
 
 .task-menu {
@@ -563,6 +688,7 @@ body {
 
 .task-menu__choices {
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 0.45rem;
   margin-top: 0.75rem;
 }
@@ -583,6 +709,27 @@ body {
   color: #f7fbe9;
   font-size: 1rem;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.task-menu__choice[hidden] {
+  display: none;
+}
+
+.task-menu__choice[aria-disabled="true"] {
+  background: #d3d0c8;
+  color: #57544d;
+  cursor: not-allowed;
+}
+
+.task-menu__note {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.task-menu__choices:not(.has-mine) .task-menu__choice--build,
+.build-menu {
+  grid-column: 1 / -1;
 }
 
 .task-menu__choice.is-selected {
@@ -621,12 +768,17 @@ body {
   list-style: none;
 }
 
+.build-menu--single {
+  margin-top: 0.75rem;
+}
+
 .build-menu[hidden] {
   display: none;
 }
 
 .build-menu__option {
   display: grid;
+  grid-template-columns: 1fr auto;
   gap: 0.1rem;
   width: 100%;
   height: 100%;
@@ -669,8 +821,18 @@ body {
 }
 
 .build-menu__cost,
-.build-menu__need {
+.build-menu__need,
+.build-menu__time {
   font-size: 0.78rem;
+}
+
+.build-menu__cost,
+.build-menu__need {
+  grid-column: 1 / -1;
+}
+
+.build-menu__time {
+  align-self: center;
 }
 
 .build-menu__need {
@@ -812,7 +974,9 @@ body {
   .villager__figure,
   .villager.is-walking .villager__action,
   .villager.is-farming .villager__action,
-  .villager.is-chopping .villager__action {
+  .villager.is-chopping .villager__action,
+  .villager.is-building .villager__action,
+  .villager.is-mining .villager__action {
     animation: none;
   }
 }
@@ -1037,6 +1201,10 @@ body {
     text-align: center;
   }
 
+  .monk {
+    --figure-h: 3.3rem;
+  }
+
   .villager {
     --figure-w: 1.9125rem;
     --figure-h: 3.45rem;
@@ -1095,9 +1263,29 @@ body {
     margin-top: 0.5rem;
   }
 
-  .build-menu {
-    grid-column: 1 / -1;
+  .task-menu__choices.has-mine {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .task-menu__choices:not(.has-mine) .task-menu__choice--build {
+    grid-column: auto;
+  }
+
+  .build-menu:not(.build-menu--single) {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .resource {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0.1rem 0.25rem;
+  }
+
+  .resource__icon {
+    grid-row: 1 / 3;
+    align-self: center;
   }
 }
 
@@ -1108,7 +1296,7 @@ body {
   }
 
   .resource {
-    gap: 0.12rem;
+    gap: 0.08rem 0.18rem;
     padding: 0.08rem 0.12rem;
   }
 
