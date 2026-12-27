@@ -525,7 +525,8 @@ body {
 
 .task-menu__kicker,
 .task-menu__title,
-.task-menu__current {
+.task-menu__current,
+.task-menu__health {
   margin: 0;
 }
 
@@ -550,6 +551,13 @@ body {
   font-family: "Nunito", sans-serif;
   font-size: 0.88rem;
   color: #5c4630;
+}
+
+.task-menu__health {
+  margin-top: 0.15rem;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #8c2f24;
 }
 
 .task-menu__choices {
