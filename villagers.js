@@ -18,8 +18,15 @@
   const chapelMonks = document.getElementById("chapel-monks");
   const trainButton = document.getElementById("train-monk");
   const trainNeed = document.getElementById("train-monk-need");
+  const monkMenu = document.getElementById("monk-menu");
+  const monkTitle = document.getElementById("monk-menu-title");
+  const monkCurrent = document.getElementById("monk-menu-current");
+  const prayNote = document.getElementById("pray-note");
+  const scribeNote = document.getElementById("scribe-note");
   const hint = document.querySelector(".game__hint");
-  if (!buildToggle || !buildMenu || !farmNote || !mineChoice || !chapelMenu) return;
+  if (!buildToggle || !buildMenu || !farmNote || !mineChoice || !chapelMenu || !monkMenu) return;
+  const monkChoices = monkMenu.querySelectorAll(".task-menu__choice");
+  const scribeChoice = monkMenu.querySelector('[data-monk-task="Scribe"]');
 
   const portraitQuery = window.matchMedia("(max-width: 700px)");
   const villagers = [
@@ -91,7 +98,17 @@
       once: true,
       onRock: true,
     },
+    {
+      name: "Library",
+      cost: { wood: 500, stone: 500 },
+      seconds: 240,
+      width: 78,
+      height: 104,
+      depth: 40,
+      undiscovered: true,
+    },
   ];
+  const library = buildings.find((type) => type.name === "Library");
   const MONK_COST = { food: 500, gold: 100 };
   const NEW_NAMES = [
     "Frida", "Godwin", "Hilda", "Ivo", "Joan", "Kenric", "Lettice", "Maud",
@@ -105,7 +122,16 @@
     chopping: [["wood", 5, 60000]],
     mining: [["stone", 10, 60000], ["iron", 5, 60000], ["gold", 5, 120000]],
   };
+  const POSES = [
+    "walking", "farming", "chopping", "building", "mining", "praying", "writing",
+  ];
   const FELL_TREE_MS = 120000;
+  const PRAYERS_FOR_MIRACLE = 100;
+  // One roll of a three-sided die picks one of these.
+  const MIRACLES = [{ food: 100 }, { wood: 50 }, { gold: 10 }];
+  const MIRACLE_SHOWN_MS = 6000;
+  const DISCOVER_LIBRARY_MS = 300000;
+  const PRAYER_LAP_MS = 14000;
   const WALK_SPEED = 52;
   const STEP_MS = 10;
   // Browsers wake hidden tabs at least once a minute, so a longer gap means the
@@ -194,9 +220,12 @@
 
   const tasks = Object.create(null);
   let structures = [];
+  const monks = [];
+  let prayerClock = 0;
   let layout = portraitQuery.matches ? "portrait" : "landscape";
   let openId = null;
   let openChapel = null;
+  let openMonk = null;
   let lastFocus = null;
 
   function mapView() {
@@ -303,7 +332,12 @@
     const label = 24 / scale;
     const spread = (kind, at) => {
       const box = groundOf({ ...kind, depth: kind.height }, at, 4);
-      if (kind.name === "Chapel") box[3] += label;
+      if (kind.name === "Chapel") {
+        // Monks at prayer walk close around it.
+        box[0] -= 20;
+        box[2] += 20;
+        box[3] += label;
+      }
       return box;
     };
     return (
@@ -417,7 +451,6 @@
       sites: { [layout]: site },
       worked: 0,
       done: false,
-      monks: [],
     };
     villager.project = structure;
     structures.push(structure);
@@ -436,9 +469,13 @@
     addResources(project.type.cost, 1);
   }
 
+  function timeLeft(ms) {
+    const left = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  }
+
   function syncProgress({ type, node, worked }) {
-    const left = Math.max(0, Math.ceil(type.seconds - worked / 1000));
-    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    const time = timeLeft(type.seconds * 1000 - worked);
     node.style.setProperty("--built", `${(worked / (type.seconds * 10)).toFixed(1)}%`);
     node.querySelector(".structure__time").textContent = time;
   }
@@ -449,17 +486,20 @@
     node.style.zIndex = String(Math.round(spot.y));
   }
 
-  function drawStructure({ type, node, sites, monks }, view) {
+  function drawStructure({ type, node, sites }, view) {
     const site = sites[layout];
     drawAt(node, site, view);
     node.style.width = `${type.width * view.scale}px`;
     node.style.height = `${type.height * view.scale}px`;
     // Fields lie flat, so whoever works in one is drawn over it.
     if (type.name === "Farm") node.style.zIndex = String(Math.round(site.y - type.height));
-    monks.forEach((monk, i) => drawAt(monk, monkSpot(type, site, i, view), view));
   }
 
-  function monkSpot(type, site, i, view) {
+  // Where a monk stands to write or wait: beside the chapel, clear of everyone else.
+  function findMonkSpot(monk) {
+    const { type, sites } = monk.chapel;
+    const site = sites[layout];
+    const view = mapView();
     const reach = Math.max(type.width / 2 + 16, 54 / view.scale);
     const spots = [
       [-reach, 8], [reach, 8], [-reach * 0.5, 30], [reach * 0.5, 30],
@@ -471,9 +511,131 @@
         Math.abs(spot.x - riverX(spot.y)) > 26 &&
         !isOnSolid(spot),
     );
+    const others = [...villagers, ...monks].filter((other) => other !== monk);
+    const height = figureHeight(monk);
+    const roomy = open.find((spot) => !isCrowded(spot, others, view, height));
+    if (roomy) return { ...roomy, facing: roomy.x < site.x ? 1 : -1 };
     const row = open.length ? open : spots;
+    const i = monk.chapel.monks.indexOf(monk);
     const spot = row[i % row.length];
-    return { x: spot.x, y: spot.y + Math.floor(i / row.length) * 12 };
+    return {
+      x: spot.x,
+      y: spot.y + Math.floor(i / row.length) * 12,
+      facing: spot.x < site.x ? 1 : -1,
+    };
+  }
+
+  function prayerPath({ type, sites }) {
+    const site = sites[layout];
+    return {
+      x: site.x,
+      y: site.y - type.depth / 2 + 3,
+      rx: type.width / 2 + 14,
+      ry: type.depth / 2 + 7,
+    };
+  }
+
+  // Each monk keeps a place of his own on the lap, so they do not bunch up.
+  function prayerPlace(monk) {
+    return prayerClock / PRAYER_LAP_MS + monk.chapel.monks.indexOf(monk) * 0.618;
+  }
+
+  function joinPrayerPath(monk) {
+    const path = prayerPath(monk.chapel);
+    const angle = Math.atan2((monk.y - path.y) / path.ry, (monk.x - path.x) / path.rx);
+    monk.angle = angle;
+    return {
+      x: path.x + Math.cos(angle) * path.rx,
+      y: path.y + Math.sin(angle) * path.ry,
+      pose: "praying",
+    };
+  }
+
+  // He starts at the nearest point of the lap and walks faster until he has
+  // caught up with his place on it.
+  function circleChapel(monk) {
+    if (monk.lag === null) {
+      const behind = prayerPlace(monk) - monk.angle / (2 * Math.PI);
+      monk.lag = behind - Math.floor(behind);
+    }
+    monk.lag = Math.max(0, monk.lag - (STEP_MS / PRAYER_LAP_MS) * 0.6);
+    const angle = (prayerPlace(monk) - monk.lag) * 2 * Math.PI;
+    const path = prayerPath(monk.chapel);
+    monk.x = path.x + Math.cos(angle) * path.rx;
+    monk.y = path.y + Math.sin(angle) * path.ry;
+    face(monk, Math.sin(angle) > 0 ? -1 : 1);
+  }
+
+  function pray(monk) {
+    circleChapel(monk);
+    monk.prayed += STEP_MS;
+    if (monk.prayed < PRAYERS_FOR_MIRACLE * 1000) return;
+    monk.prayed = 0;
+    const roll = Math.floor(Math.random() * MIRACLES.length) + 1;
+    const gift = MIRACLES[roll - 1];
+    addResources(gift, 1);
+    showMiracle(monk.chapel, roll, listResources(gift));
+    announce(`A miracle! The die shows ${roll}: +${listResources(gift)}.`);
+  }
+
+  function showMiracle(chapel, roll, gift) {
+    chapel.miracle?.remove();
+    const node = document.createElement("div");
+    node.className = "miracle";
+    node.setAttribute("aria-hidden", "true");
+    node.innerHTML =
+      `<span class="miracle__die">${"<i></i>".repeat(roll)}</span>` +
+      `<span class="miracle__gift">+${gift}</span>`;
+    chapel.miracle = node;
+    chapel.node.append(node);
+    setTimeout(() => node.remove(), MIRACLE_SHOWN_MS);
+  }
+
+  function write(monk) {
+    monk.written += STEP_MS;
+    if (monk.written >= DISCOVER_LIBRARY_MS) discoverLibrary(monk);
+  }
+
+  function discoverLibrary(finder) {
+    library.undiscovered = false;
+    library.item.hidden = false;
+    announce(`${finder.name} has discovered how to build a Library.`);
+    for (const monk of monks) {
+      if (monk.task !== "Scribe") continue;
+      monk.task = null;
+      chooseMonkTarget(monk);
+      syncMonk(monk);
+    }
+    if (openId) {
+      syncMenu();
+      positionMenu();
+    }
+  }
+
+  function chooseMonkTarget(monk) {
+    monk.lag = null;
+    monk.arrived = false;
+    monk.target = null;
+    if (monk.task === "Pray") {
+      monk.target = joinPrayerPath(monk);
+    } else {
+      const pose = monk.task === "Scribe" ? "writing" : null;
+      monk.target = { ...findMonkSpot(monk), pose };
+    }
+    if (Math.abs(monk.target.x - monk.x) > 1) {
+      face(monk, monk.target.x < monk.x ? -1 : 1);
+    }
+    setPose(monk, "walking");
+  }
+
+  // Puts a monk straight where his task is, without the walk.
+  function placeMonk(monk) {
+    const { x, y } = monk.chapel.sites[layout];
+    Object.assign(monk, { x, y: y + 8, target: null });
+    chooseMonkTarget(monk);
+    monk.x = monk.target.x;
+    monk.y = monk.target.y;
+    arrive(monk);
   }
 
   function finishProject(villager) {
@@ -501,8 +663,9 @@
         '<span class="structure__name" aria-hidden="true">Chapel</span>',
       );
       node.addEventListener("click", () => openChapelMenu(structure));
+      structure.monks = [];
       news += " Click it to train monks.";
-    } else {
+    } else if (type.name === "Mine") {
       mineChoice.hidden = false;
       choices.classList.add("has-mine");
       news += " Villagers can now be assigned to Mine.";
@@ -635,12 +798,23 @@
     return [roomy, visible, free].map((spots) => nearest(villager, spots)).find(Boolean);
   }
 
+  // A figure standing in front of a chapel would take the clicks meant for it.
+  function hidesChapel(spot, view, height) {
+    const half = 20 / view.scale;
+    const figure = [spot.x - half, spot.y - height / view.scale, spot.x + half, spot.y];
+    return structures.some(({ type, sites }) => {
+      const site = sites[layout];
+      if (type.name !== "Chapel" || !site || spot.y < site.y) return false;
+      return overlaps(figure, groundOf({ ...type, depth: type.height }, site));
+    });
+  }
+
   // Someone may be working right by a villager's home, so wait where there is room.
   function findRest(villager) {
     const home = homeOf(villager);
     const view = mapView();
     const height = figureHeight(villager);
-    const others = villagers.filter((other) => other !== villager);
+    const others = [...villagers, ...monks].filter((other) => other !== villager);
     const step = (ELBOW_ROOM + 4) / view.scale;
     const spots = [home];
     if (villager.cottage) {
@@ -657,6 +831,7 @@
           Math.abs(spot.x - riverX(spot.y)) > 26 &&
           sameBank(spot, home) &&
           (spot === home || !isOnSolid(spot)) &&
+          !hidesChapel(spot, view, height) &&
           !isCrowded(spot, others, view, height),
       ) || home
     );
@@ -712,6 +887,7 @@
             Math.abs(spot.x - riverX(spot.y)) > 26 &&
             sameBank(spot, tree) &&
             !isOnSolid(spot) &&
+            !hidesChapel(spot, view, height) &&
             !isCrowded(spot, others, view, height),
         );
       const spot = nearest(villager, sides);
@@ -723,7 +899,7 @@
   function setPose(villager, pose) {
     if (villager.pose === pose) return;
     villager.pose = pose;
-    for (const name of ["walking", "farming", "chopping", "building", "mining"]) {
+    for (const name of POSES) {
       villager.button.classList.toggle(`is-${name}`, name === pose);
     }
   }
@@ -825,8 +1001,18 @@
           moving.add(villager);
         }
       }
+      prayerClock += STEP_MS;
+      for (const monk of monks) {
+        if (!monk.arrived) walk(monk);
+        else if (monk.task === "Pray") pray(monk);
+        else if (monk.task === "Scribe") write(monk);
+        else continue;
+        moving.add(monk);
+      }
     }
     for (const { project } of villagers) if (project) syncProgress(project);
+    monks.forEach(syncMonkProgress);
+    if (openMonk) syncMonkMenu();
     if (!moving.size) return;
     const view = mapView();
     for (const villager of moving) draw(villager, view);
@@ -882,13 +1068,15 @@
       villager.y = villager.target.y;
       arrive(villager);
     }
+    for (const monk of monks) monk.target = null;
+    monks.forEach(placeMonk);
   }
 
   function placeVillagers() {
     if (portraitQuery.matches !== (layout === "portrait")) changeLayout();
     const view = mapView();
     for (const structure of structures) drawStructure(structure, view);
-    for (const villager of villagers) draw(villager, view);
+    for (const person of [...villagers, ...monks]) draw(person, view);
     positionMenu();
     stage.classList.add("has-villagers");
   }
@@ -914,9 +1102,12 @@
   }
 
   function positionMenu() {
-    const button = openChapel?.node || layer.querySelector(`[data-villager="${openId}"]`);
+    let button = layer.querySelector(`[data-villager="${openId}"]`);
+    let dialog = menu;
+    if (openChapel) [button, dialog] = [openChapel.node, chapelMenu];
+    if (openMonk) [button, dialog] = [openMonk.button, monkMenu];
     if (!button) return;
-    const panel = (openChapel ? chapelMenu : menu).querySelector(".task-menu__panel");
+    const panel = dialog.querySelector(".task-menu__panel");
     if (portraitQuery.matches || window.innerWidth <= 700) {
       panel.style.left = "";
       panel.style.top = "";
@@ -1024,24 +1215,111 @@
 
   function trainMonk() {
     if (!openChapel || missingFor(MONK_COST)) return;
-    const monk = document.createElement("div");
-    monk.className = "monk";
-    monk.innerHTML =
-      '<img src="assets/monk.webp" alt="" /><span class="monk__name">Monk</span>';
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "villager monk";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.innerHTML =
+      '<span class="villager__figure" aria-hidden="true">' +
+      '<img src="assets/monk.webp" alt="" /><span class="villager__action"></span></span>' +
+      '<span class="villager__name"></span><span class="villager__task"></span>';
+    const monk = {
+      name: monks.length ? `Monk ${monks.length + 1}` : "Monk",
+      button,
+      chapel: openChapel,
+      task: null,
+      prayed: 0,
+      written: 0,
+    };
+    button.querySelector(".villager__name").textContent = monk.name;
+    button.addEventListener("click", () => openMonkMenu(monk));
+    layer.append(button);
     openChapel.monks.push(monk);
-    layer.append(monk);
-    drawStructure(openChapel, mapView());
+    monks.push(monk);
+    placeMonk(monk);
+    draw(monk, mapView());
+    syncMonk(monk);
     addResources(MONK_COST, -1);
-    announce("A monk has been trained at the chapel.");
+    announce("A monk has been trained. Click him to choose Pray or Scribe.");
+  }
+
+  function monkProgress(monk) {
+    if (monk.task === "Pray") {
+      return `Pray ${Math.floor(monk.prayed / 1000)}/${PRAYERS_FOR_MIRACLE}`;
+    }
+    if (monk.task === "Scribe") {
+      return `Scribe ${timeLeft(DISCOVER_LIBRARY_MS - monk.written)}`;
+    }
+    return "Unassigned";
+  }
+
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function syncMonkProgress(monk) {
+    setText(monk.button.querySelector(".villager__task"), monkProgress(monk));
+  }
+
+  function syncMonk(monk) {
+    syncMonkProgress(monk);
+    monk.button.classList.toggle("is-assigned", Boolean(monk.task));
+    monk.button.setAttribute(
+      "aria-label",
+      monk.task ? `${monk.name}, assigned to ${monk.task}` : `${monk.name}, no task assigned`,
+    );
+  }
+
+  function syncMonkMenu() {
+    const { name, task, prayed, written } = openMonk;
+    setText(monkTitle, name);
+    setText(monkCurrent, task ? `Currently: ${task}` : "No task yet");
+    setText(prayNote, `${Math.floor(prayed / 1000)}/${PRAYERS_FOR_MIRACLE} prayer points`);
+    setText(
+      scribeNote,
+      library.undiscovered
+        ? `Library in ${timeLeft(DISCOVER_LIBRARY_MS - written)}`
+        : "Library discovered",
+    );
+    scribeChoice.setAttribute("aria-disabled", String(!library.undiscovered));
+    for (const choice of monkChoices) {
+      const selected = choice.dataset.monkTask === task;
+      choice.classList.toggle("is-selected", selected);
+      choice.setAttribute("aria-pressed", String(selected));
+    }
+  }
+
+  function openMonkMenu(monk) {
+    openMonk = monk;
+    lastFocus = monk.button;
+    syncMonkMenu();
+    monkMenu.hidden = false;
+    stage.classList.add("menu-open");
+    positionMenu();
+    (monkMenu.querySelector(".is-selected") || monkChoices[0]).focus();
+  }
+
+  function assignMonk(task) {
+    if (!openMonk || (task === "Scribe" && !library.undiscovered)) return;
+    const monk = openMonk;
+    if (monk.task !== task) {
+      monk.task = task;
+      chooseMonkTarget(monk);
+      syncMonk(monk);
+    }
+    if (status) status.textContent = `${monk.name} is assigned to ${task}.`;
+    closeMenu();
   }
 
   function closeMenu() {
-    if (menu.hidden && chapelMenu.hidden) return;
+    if (menu.hidden && chapelMenu.hidden && monkMenu.hidden) return;
     menu.hidden = true;
     chapelMenu.hidden = true;
+    monkMenu.hidden = true;
     stage.classList.remove("menu-open");
     openId = null;
     openChapel = null;
+    openMonk = null;
     if (lastFocus) lastFocus.focus();
   }
 
@@ -1120,6 +1398,8 @@
       '<span class="build-menu__cost"></span>' +
       '<span class="build-menu__need" hidden></span>' +
       "</button>";
+    item.hidden = Boolean(building.undiscovered);
+    building.item = item;
     building.option = item.querySelector("button");
     building.need = item.querySelector(".build-menu__need");
     building.option.dataset.building = building.name;
@@ -1138,8 +1418,13 @@
 
   trainButton.addEventListener("click", trainMonk);
   closeButton.addEventListener("click", closeMenu);
-  chapelMenu.querySelector(".task-menu__close").addEventListener("click", closeMenu);
-  for (const backdrop of [menu, chapelMenu]) {
+  for (const choice of monkChoices) {
+    choice.addEventListener("click", () => assignMonk(choice.dataset.monkTask));
+  }
+  for (const dialog of [chapelMenu, monkMenu]) {
+    dialog.querySelector(".task-menu__close").addEventListener("click", closeMenu);
+  }
+  for (const backdrop of [menu, chapelMenu, monkMenu]) {
     backdrop.addEventListener("click", (event) => {
       if (event.target === backdrop) closeMenu();
     });
