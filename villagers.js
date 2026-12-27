@@ -124,7 +124,12 @@
   };
   const POSES = [
     "walking", "farming", "chopping", "building", "mining", "praying", "writing",
+    "fighting",
   ];
+  const WOLF_CHANCE_MS = 60000;
+  const STRIKE_MS = 2000;
+  const WOLF_SPEED = 170;
+  const WOLF_FALL_MS = 2400;
   const FELL_TREE_MS = 120000;
   const PRAYERS_FOR_MIRACLE = 100;
   // One roll of a three-sided die picks one of these.
@@ -222,11 +227,18 @@
   let structures = [];
   const monks = [];
   let prayerClock = 0;
+  let wolves = [];
+  let wolfClock = 0;
+  let newcomers = 0;
   let layout = portraitQuery.matches ? "portrait" : "landscape";
   let openId = null;
   let openChapel = null;
   let openMonk = null;
   let lastFocus = null;
+
+  function roll(sides) {
+    return Math.floor(Math.random() * sides) + 1;
+  }
 
   function mapView() {
     const land = lands[layout];
@@ -571,20 +583,20 @@
     monk.prayed += STEP_MS;
     if (monk.prayed < PRAYERS_FOR_MIRACLE * 1000) return;
     monk.prayed = 0;
-    const roll = Math.floor(Math.random() * MIRACLES.length) + 1;
-    const gift = MIRACLES[roll - 1];
+    const rolled = roll(MIRACLES.length);
+    const gift = MIRACLES[rolled - 1];
     addResources(gift, 1);
-    showMiracle(monk.chapel, roll, listResources(gift));
-    announce(`A miracle! The die shows ${roll}: +${listResources(gift)}.`);
+    showMiracle(monk.chapel, rolled, listResources(gift));
+    announce(`A miracle! The die shows ${rolled}: +${listResources(gift)}.`);
   }
 
-  function showMiracle(chapel, roll, gift) {
+  function showMiracle(chapel, rolled, gift) {
     chapel.miracle?.remove();
     const node = document.createElement("div");
     node.className = "miracle";
     node.setAttribute("aria-hidden", "true");
     node.innerHTML =
-      `<span class="miracle__die">${"<i></i>".repeat(roll)}</span>` +
+      `<span class="miracle__die">${"<i></i>".repeat(rolled)}</span>` +
       `<span class="miracle__gift">+${gift}</span>`;
     chapel.miracle = node;
     chapel.node.append(node);
@@ -897,7 +909,7 @@
   }
 
   function setPose(villager, pose) {
-    if (villager.pose === pose) return;
+    if (villager.pose === pose || (villager.foe && pose !== "fighting")) return;
     villager.pose = pose;
     for (const name of POSES) {
       villager.button.classList.toggle(`is-${name}`, name === pose);
@@ -905,6 +917,10 @@
   }
 
   function face(villager, direction) {
+    if (!villager.foe) turn(villager, direction);
+  }
+
+  function turn(villager, direction) {
     if (villager.facing === direction) return;
     villager.facing = direction;
     villager.button.style.setProperty("--facing", direction);
@@ -978,6 +994,153 @@
     }
   }
 
+  function cornerPoint(corner, view) {
+    const x = corner % 2 ? view.viewW - 34 : 34;
+    const y = corner < 2 ? 64 : view.viewH - 6;
+    return { x: (x - view.originX) / view.scale, y: (y - view.originY) / view.scale };
+  }
+
+  function sendWolf(view) {
+    const prey = villagers.filter(
+      (villager) => !wolves.some((wolf) => wolf.prey === villager),
+    );
+    if (!prey.length) return;
+    const node = document.createElement("div");
+    node.className = "wolf";
+    node.setAttribute("aria-hidden", "true");
+    node.innerHTML = '<span class="wolf__body"></span>';
+    layer.append(node);
+    const corner = roll(4) - 1;
+    const wolf = {
+      ...cornerPoint(corner, view),
+      node,
+      corner,
+      prey: prey[roll(prey.length) - 1],
+      reach: node.offsetWidth * 0.52,
+      fought: 0,
+    };
+    wolves.push(wolf);
+    announce(`A wolf is attacking ${wolf.prey.name}!`);
+  }
+
+  // The wolf comes from whichever side it is on, unless that is off the screen.
+  function besidePrey({ x, prey, reach }, view) {
+    let side = x < prey.x ? -1 : 1;
+    const at = view.originX + prey.x * view.scale + side * reach;
+    if (at < reach || at > view.viewW - reach) side = -side;
+    return { x: prey.x + (side * reach) / view.scale, y: prey.y + 2 };
+  }
+
+  function faceWolf(wolf, direction) {
+    if (wolf.facing === direction) return;
+    wolf.facing = direction;
+    wolf.node.style.setProperty("--facing", direction);
+  }
+
+  function squareUp(wolf, view) {
+    Object.assign(wolf, besidePrey(wolf, view));
+    const side = wolf.x < wolf.prey.x ? 1 : -1;
+    faceWolf(wolf, side);
+    turn(wolf.prey, -side);
+  }
+
+  function startFight(wolf, view) {
+    const { prey } = wolf;
+    prey.foe = wolf;
+    squareUp(wolf, view);
+    wolf.node.classList.add("is-fighting");
+    setPose(prey, "fighting");
+    syncVillager(prey);
+    if (openId === prey.id) syncMenu();
+  }
+
+  function stepWolf(wolf, view) {
+    if (wolf.prey?.foe === wolf) {
+      wolf.fought += STEP_MS;
+      if (wolf.fought % STRIKE_MS === 0) tradeBlows(wolf, view);
+      return;
+    }
+    const goal = wolf.prey ? besidePrey(wolf, view) : cornerPoint(wolf.corner, view);
+    const dx = goal.x - wolf.x;
+    const dy = goal.y - wolf.y;
+    const distance = Math.hypot(dx, dy);
+    const stride = (WOLF_SPEED * STEP_MS) / 1000;
+    if (distance > stride) {
+      if (Math.abs(dx) > 1) faceWolf(wolf, dx < 0 ? -1 : 1);
+      wolf.x += (dx / distance) * stride;
+      wolf.y += (dy / distance) * stride;
+    } else if (wolf.prey) {
+      startFight(wolf, view);
+    } else {
+      wolves = wolves.filter((other) => other !== wolf);
+      wolf.node.remove();
+    }
+  }
+
+  function tradeBlows(wolf, view) {
+    const { prey } = wolf;
+    if (roll(2) === 2) hurt(prey);
+    if (!prey.hitPoints) {
+      wolf.prey = null;
+      wolf.node.classList.remove("is-fighting");
+      loseVillager(prey);
+    } else if (roll(3) <= 2) {
+      killWolf(wolf, view);
+    }
+  }
+
+  function hurt(villager) {
+    villager.hitPoints -= 1;
+    showHealth(villager);
+    const mark = document.createElement("span");
+    mark.className = "villager__hit";
+    mark.textContent = "-1";
+    villager.button.querySelector(".villager__figure").append(mark);
+    setTimeout(() => mark.remove(), 1000);
+    if (openId === villager.id) syncMenu();
+  }
+
+  function showHealth({ button, hitPoints }) {
+    button.style.setProperty("--health", `${(hitPoints / MAX_HIT_POINTS) * 100}%`);
+  }
+
+  function killWolf(wolf, view) {
+    const { node, prey } = wolf;
+    wolves = wolves.filter((other) => other !== wolf);
+    drawAt(node, wolf, view);
+    node.classList.add("is-dead");
+    setTimeout(() => node.remove(), WOLF_FALL_MS);
+    prey.foe = null;
+    if (!prey.target) {
+      setPose(prey, "idle");
+    } else if (prey.arrived) {
+      arrive(prey);
+    } else {
+      face(prey, prey.target.x < prey.x ? -1 : 1);
+      setPose(prey, "walking");
+    }
+    syncVillager(prey);
+    if (openId === prey.id) syncMenu();
+    announce(`${prey.name} killed the wolf.`);
+  }
+
+  function loseVillager(villager) {
+    if (openId === villager.id) closeMenu();
+    abandonProject(villager);
+    delete tasks[villager.id];
+    villagers.splice(villagers.indexOf(villager), 1);
+    const { button } = villager;
+    button.disabled = true;
+    button.classList.add("is-dead");
+    setTimeout(() => button.remove(), WOLF_FALL_MS);
+    announce(
+      villagers.length
+        ? `The wolf killed ${villager.name}.`
+        : `The wolf killed ${villager.name}. No villagers are left. Reload to start again.`,
+    );
+    if (openId) syncMenu();
+  }
+
   function draw(villager, view) {
     drawAt(villager.button, villager, view);
   }
@@ -990,10 +1153,11 @@
     owed += Math.min(now - clock, MAX_CATCH_UP_MS);
     clock = now;
     const moving = new Set();
+    let view = null;
     while (owed >= STEP_MS) {
       owed -= STEP_MS;
       for (const villager of villagers) {
-        if (!villager.target) continue;
+        if (!villager.target || villager.foe) continue;
         if (villager.arrived) {
           work(villager);
         } else {
@@ -1009,13 +1173,21 @@
         else continue;
         moving.add(monk);
       }
+      wolfClock += STEP_MS;
+      const wolfComes = wolfClock % WOLF_CHANCE_MS === 0 && roll(3) === 3;
+      if (wolfComes || wolves.length) {
+        view ||= mapView();
+        if (wolfComes) sendWolf(view);
+        for (const wolf of wolves) stepWolf(wolf, view);
+      }
     }
     for (const { project } of villagers) if (project) syncProgress(project);
     monks.forEach(syncMonkProgress);
     if (openMonk) syncMonkMenu();
-    if (!moving.size) return;
-    const view = mapView();
+    if (!moving.size && !wolves.length) return;
+    view ||= mapView();
     for (const villager of moving) draw(villager, view);
+    for (const wolf of wolves) drawAt(wolf.node, wolf, view);
   }
 
   function frame() {
@@ -1047,7 +1219,9 @@
     structures.forEach((structure, i) => {
       if (structure.sites[layout]) return;
       const others = structures.filter((item) => item !== structure);
-      structure.sites[layout] = claimSite(structure.type, homeOf(villagers[i % 5]), others);
+      const [x, y] = lands[layout].mine;
+      const from = villagers.length ? homeOf(villagers[i % villagers.length]) : { x, y };
+      structure.sites[layout] = claimSite(structure.type, from, others);
     });
     for (const villager of villagers) {
       villager.tree = null;
@@ -1070,27 +1244,36 @@
     }
     for (const monk of monks) monk.target = null;
     monks.forEach(placeMonk);
+    for (const wolf of wolves) Object.assign(wolf, cornerPoint(wolf.corner, mapView()));
   }
 
   function placeVillagers() {
     if (portraitQuery.matches !== (layout === "portrait")) changeLayout();
     const view = mapView();
     for (const structure of structures) drawStructure(structure, view);
+    for (const wolf of wolves) {
+      wolf.reach = wolf.node.offsetWidth * 0.52;
+      if (wolf.prey?.foe === wolf) squareUp(wolf, view);
+      drawAt(wolf.node, wolf, view);
+    }
     for (const person of [...villagers, ...monks]) draw(person, view);
     positionMenu();
     stage.classList.add("has-villagers");
   }
 
-  function taskLabel(id) {
-    const { project } = villagers.find((villager) => villager.id === id);
+  function jobLabel({ id, project }) {
     if (project) return `Build ${project.type.name}`;
     return tasks[id] || "Unassigned";
+  }
+
+  function taskLabel(villager) {
+    return villager.foe ? "Fight Wolf" : jobLabel(villager);
   }
 
   function syncVillager(villager) {
     const button = layer.querySelector(`[data-villager="${villager.id}"]`);
     if (!button) return;
-    const task = taskLabel(villager.id);
+    const task = taskLabel(villager);
     button.querySelector(".villager__task").textContent = task;
     button.setAttribute(
       "aria-label",
@@ -1161,7 +1344,7 @@
 
   function syncMenu() {
     const villager = villagers.find((item) => item.id === openId);
-    const task = taskLabel(openId);
+    const task = taskLabel(villager);
     title.textContent = villager.name;
     current.textContent = task === "Unassigned" ? "No task yet" : `Currently: ${task}`;
     health.textContent = `Hit points: ${villager.hitPoints} / ${MAX_HIT_POINTS}`;
@@ -1336,14 +1519,15 @@
       syncVillager(villager);
       chooseTarget(villager);
     }
-    if (status) status.textContent = `${villager.name} is assigned to ${taskLabel(openId)}.`;
+    if (status) status.textContent = `${villager.name} is assigned to ${jobLabel(villager)}.`;
     closeMenu();
   }
 
   function setUpVillager(villager, button) {
     button.querySelector(".villager__figure").innerHTML =
       '<img src="assets/villager-peasant.png" alt="" width="78" height="140" />' +
-      '<span class="villager__action"></span>';
+      '<span class="villager__action"></span>' +
+      '<span class="villager__health"></span>';
     const { x, y } = homeOf(villager);
     Object.assign(villager, {
       x,
@@ -1357,6 +1541,7 @@
       plot: null,
       pit: null,
       arrived: false,
+      foe: null,
     });
     syncVillager(villager);
     button.addEventListener("click", (event) => {
@@ -1367,7 +1552,8 @@
   }
 
   function addVillager(cottage) {
-    const count = villagers.filter((villager) => villager.cottage).length;
+    const count = newcomers;
+    newcomers += 1;
     const round = Math.floor(count / NEW_NAMES.length) + 1;
     const name = NEW_NAMES[count % NEW_NAMES.length] + (round > 1 ? ` ${round}` : "");
     const villager = { id: `newcomer-${count + 1}`, name, cottage };

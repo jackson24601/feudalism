@@ -494,6 +494,102 @@ body {
   background: rgba(47, 110, 52, 0.92);
 }
 
+.villager.is-fighting .villager__figure {
+  animation: none;
+}
+
+.villager.is-fighting img {
+  visibility: hidden;
+}
+
+.villager.is-fighting .villager__action {
+  display: block;
+  background-position-x: 77.778%;
+  animation: villager-chop 1s step-end infinite;
+}
+
+.villager.is-fighting .villager__task {
+  background: #9c2b20;
+  color: #fff3ea;
+}
+
+.villager__health {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.3rem);
+  display: none;
+  width: 2.6rem;
+  height: 0.42rem;
+  border: 1px solid #fff3ea;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d8412f var(--health, 100%), rgba(30, 14, 10, 0.85) 0);
+  transform: translateX(-50%);
+}
+
+.villager.is-fighting .villager__health {
+  display: block;
+}
+
+.villager__hit {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.7rem);
+  color: #ff6a55;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: 1.15rem;
+  line-height: 1;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+  transform: translateX(-50%);
+  animation: hit-rise 1s ease-out both;
+}
+
+.villager.is-dead {
+  pointer-events: none;
+  animation: fade-away 2.4s ease-in both;
+}
+
+.villager.is-dead .villager__figure {
+  transform: rotate(-90deg);
+  transform-origin: 50% 92%;
+  transition: transform 0.5s ease-in;
+}
+
+.wolf {
+  position: absolute;
+  width: 5.25rem;
+  aspect-ratio: 200 / 140;
+  transform: translate(-50%, -97%);
+  pointer-events: none;
+  animation: wolf-appear 0.4s ease-out;
+}
+
+/* Five side-on poses in one strip: run 0-1, snarl 2, lunge 3, fallen 4. */
+.wolf__body {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: url("assets/wolf-actions.webp") 0 0 / 500% 100% no-repeat;
+  filter: drop-shadow(0 3px 2px rgba(12, 28, 14, 0.5));
+  transform: scaleX(var(--facing, 1));
+  animation: wolf-run 0.38s step-end infinite;
+}
+
+.wolf.is-fighting .wolf__body {
+  background-position-x: 50%;
+  animation: wolf-attack 2s step-end infinite;
+}
+
+.wolf.is-dead {
+  animation: fade-away 2.4s ease-in both;
+}
+
+.wolf.is-dead .wolf__body {
+  background-position-x: 100%;
+  transform-origin: 50% 95%;
+  animation: wolf-fall 0.45s ease-in;
+}
+
 .villager:hover .villager__figure,
 .villager:focus-visible .villager__figure {
   transform: translateY(-2px);
@@ -1038,6 +1134,68 @@ button.structure:focus-visible .structure__name {
   }
 }
 
+@keyframes hit-rise {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -1.1rem);
+  }
+}
+
+@keyframes fade-away {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes wolf-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes wolf-run {
+  0% {
+    background-position-x: 0%;
+  }
+  50% {
+    background-position-x: 25%;
+  }
+}
+
+/* The lunge lands as each two-second round is decided. */
+@keyframes wolf-attack {
+  0% {
+    background-position-x: 75%;
+  }
+  12% {
+    background-position-x: 50%;
+  }
+  78% {
+    background-position-x: 75%;
+  }
+}
+
+@keyframes wolf-fall {
+  0% {
+    background-position-x: 50%;
+    transform: scaleX(var(--facing, 1)) rotate(0deg);
+    animation-timing-function: ease-in;
+  }
+  70% {
+    background-position-x: 50%;
+    transform: scaleX(var(--facing, 1)) rotate(-50deg);
+    animation-timing-function: step-end;
+  }
+  100% {
+    background-position-x: 100%;
+    transform: scaleX(var(--facing, 1)) rotate(0deg);
+  }
+}
+
 @keyframes villager-hoe {
   0% {
     background-position-x: 22.222%;
@@ -1078,6 +1236,12 @@ button.structure:focus-visible .structure__name {
   .monk.is-walking .villager__action,
   .monk.is-praying .villager__action,
   .monk.is-writing .villager__action,
+  .villager.is-fighting .villager__action,
+  .villager__hit,
+  .wolf:not(.is-dead),
+  .wolf__body,
+  .wolf.is-fighting .wolf__body,
+  .wolf.is-dead .wolf__body,
   .miracle,
   .miracle__die {
     animation: none;
@@ -1426,6 +1590,10 @@ button.structure:focus-visible .structure__name {
 
   .villager.monk {
     --figure-h: 3.3rem;
+  }
+
+  .wolf {
+    width: 4.25rem;
   }
 
   .villager {
