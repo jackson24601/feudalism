@@ -41,7 +41,7 @@
       <button class="manor" id="manor" type="button" aria-label="Enter the manor's great hall">
         <span class="manor__name" aria-hidden="true">Manor</span>
       </button>
-      <div class="villagers" id="villagers" aria-label="Villagers">
+      <div class="villagers" id="villagers" aria-label="Villagers and new buildings">
         <button class="villager" type="button" data-villager="alda" aria-haspopup="dialog">
           <span class="villager__figure" aria-hidden="true"></span>
           <span class="villager__name">Alda</span>
@@ -82,8 +82,12 @@
           <p class="task-menu__current" id="task-menu-current">No task yet</p>
           <p class="task-menu__health" id="task-menu-health">Hit points: 10 / 10</p>
           <div class="task-menu__choices">
-            <button class="task-menu__choice" type="button" data-task="Farm">Farm</button>
+            <button class="task-menu__choice" type="button" data-task="Farm">
+              Farm
+              <span class="task-menu__note" id="farm-note">3 of 3 farms free</span>
+            </button>
             <button class="task-menu__choice" type="button" data-task="Chop Wood">Chop Wood</button>
+            <button class="task-menu__choice" type="button" data-task="Mine" hidden>Mine</button>
             <button
               class="task-menu__choice task-menu__choice--build"
               id="build-toggle"
@@ -93,6 +97,28 @@
               aria-controls="build-menu"
             >Build</button>
             <ul class="build-menu" id="build-menu" aria-label="Buildings" hidden></ul>
+          </div>
+          <button class="task-menu__close" type="button">Close</button>
+        </div>
+      </div>
+      <div
+        class="task-menu"
+        id="chapel-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="chapel-menu-title"
+        hidden
+      >
+        <div class="task-menu__panel">
+          <p class="task-menu__kicker">Your building</p>
+          <h2 class="task-menu__title" id="chapel-menu-title">Chapel</h2>
+          <p class="task-menu__current" id="chapel-monks">No monks yet</p>
+          <div class="build-menu build-menu--single">
+            <button class="build-menu__option" id="train-monk" type="button">
+              <span class="build-menu__name">Train Monk</span>
+              <span class="build-menu__cost">500 Food, 100 Gold</span>
+              <span class="build-menu__need" id="train-monk-need" hidden></span>
+            </button>
           </div>
           <button class="task-menu__close" type="button">Close</button>
         </div>
