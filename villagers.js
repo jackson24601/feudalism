@@ -118,8 +118,8 @@
   const MAX_HIT_POINTS = 10;
   // What each kind of work earns: resource, amount, and how often in milliseconds.
   const YIELDS = {
-    farming: [["food", 10, 30000]],
-    chopping: [["wood", 5, 60000]],
+    farming: [["food", 10, 15000]],
+    chopping: [["wood", 5, 30000]],
     mining: [["stone", 10, 60000], ["iron", 5, 60000], ["gold", 5, 120000]],
   };
   const POSES = [
