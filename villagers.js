@@ -130,7 +130,8 @@
   const STRIKE_MS = 2000;
   const WOLF_SPEED = 170;
   const WOLF_FALL_MS = 2400;
-  const FELL_TREE_MS = 120000;
+  const FELL_TREE_MS = 60000;
+  const GROW_TREE_MS = 90000;
   const PRAYERS_FOR_MIRACLE = 100;
   // One roll of a three-sided die picks one of these.
   const MIRACLES = [{ food: 100 }, { wood: 50 }, { gold: 10 }];
@@ -215,6 +216,7 @@
       half,
       chopped: 0,
       felled: false,
+      grown: false,
     }));
   }
 
@@ -229,6 +231,7 @@
   let prayerClock = 0;
   let wolves = [];
   let wolfClock = 0;
+  let growClock = 0;
   let newcomers = 0;
   let layout = portraitQuery.matches ? "portrait" : "landscape";
   let openId = null;
@@ -410,7 +413,80 @@
 
   function fell(tree) {
     tree.felled = true;
-    window.manorMap?.clearTree(layout, tree.id);
+    if (tree.grown) window.manorMap?.uprootTree(layout, tree.id);
+    else window.manorMap?.clearTree(layout, tree.id);
+  }
+
+  // A grown tree needs open grass or a stump that nothing has been built on.
+  function canGrowAt(x, y, half, view) {
+    const land = lands[layout];
+    if (x < half + 4 || y < half * 2 + 4 || x > land.width - half - 4 || y > land.height - 4) {
+      return false;
+    }
+    if (Math.abs(x - riverX(y)) < half + 18) return false;
+    if (!isReachable({ x, y }, view, 0)) return false;
+    if (isOnSolid({ x, y })) return false;
+    const crown = [x - half, y - half * 2, x + half, y + 2];
+    if (land.fields.some((box) => overlaps(crown, box))) return false;
+    if (overlaps(crown, land.manorSpace)) return false;
+    if (land.pits.some(([px, py]) => overlaps(crown, [px - 16, py - 28, px + 16, py + 8]))) {
+      return false;
+    }
+    if (
+      structures.some(
+        (item) =>
+          item.sites[layout] &&
+          overlaps(crown, groundOf({ ...item.type, depth: item.type.height }, item.sites[layout], 8)),
+      )
+    ) {
+      return false;
+    }
+    if (
+      land.trees.some(
+        (tree) =>
+          !tree.felled &&
+          Math.hypot(tree.x - x, tree.y - y) < tree.half + half + 8,
+      )
+    ) {
+      return false;
+    }
+    return Boolean(window.manorMap?.groundFits(layout, x, y, half));
+  }
+
+  function growTree() {
+    if (!window.manorMap?.treeSize) return;
+    const land = lands[layout];
+    const view = mapView();
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const size = window.manorMap.treeSize(layout);
+      if (!size) return;
+      const spots = [];
+      for (const tree of land.trees) {
+        if (tree.felled && canGrowAt(tree.x, tree.y, size.half, view)) {
+          spots.push({ x: tree.x, y: tree.y });
+        }
+      }
+      for (let y = 36; y < land.height - 16; y += 14) {
+        for (let x = 24; x < land.width - 24; x += 14) {
+          if (canGrowAt(x, y, size.half, view)) spots.push({ x, y });
+        }
+      }
+      if (!spots.length) continue;
+      const spot = spots[Math.floor(Math.random() * spots.length)];
+      const planted = window.manorMap.plantTree(layout, spot.x, spot.y, size.donor);
+      if (!planted) continue;
+      land.trees.push({
+        id: planted.id,
+        x: spot.x,
+        y: spot.y,
+        half: planted.half,
+        chopped: 0,
+        felled: false,
+        grown: true,
+      });
+      announce("A new tree has grown on the manor lands.");
+      return;
+    }
   }
 
   // A building that already stands keeps its place when the other map comes in,
@@ -1174,6 +1250,11 @@
         moving.add(monk);
       }
       wolfClock += STEP_MS;
+      growClock += STEP_MS;
+      if (growClock >= GROW_TREE_MS) {
+        growClock -= GROW_TREE_MS;
+        growTree();
+      }
       const wolfComes = wolfClock % WOLF_CHANCE_MS === 0 && roll(3) === 3;
       if (wolfComes || wolves.length) {
         view ||= mapView();
@@ -1198,7 +1279,7 @@
   // Trees differ between the two maps, so clear as many here as were cleared there.
   function matchClearing(count) {
     const view = mapView();
-    const { trees } = lands[layout];
+    const trees = lands[layout].trees.filter((tree) => !tree.grown);
     const homes = villagers.filter((villager) => !villager.cottage).map(homeOf);
     const distance = (tree) =>
       Math.min(...homes.map((home) => Math.hypot(home.x - tree.x, home.y - tree.y)));
@@ -1213,7 +1294,7 @@
 
   // The two maps are drawn differently, so everyone resumes at a matching spot.
   function changeLayout() {
-    const cleared = lands[layout].trees.filter((tree) => tree.felled).length;
+    const cleared = lands[layout].trees.filter((tree) => tree.felled && !tree.grown).length;
     layout = portraitQuery.matches ? "portrait" : "landscape";
     matchClearing(cleared);
     structures.forEach((structure, i) => {

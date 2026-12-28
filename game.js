@@ -42,6 +42,8 @@
 
   const FELL_FADE_MS = 1100;
   const felledTrees = { landscape: new Set(), portrait: new Set() };
+  const plantedTrees = { landscape: [], portrait: [] };
+  let donors = [];
 
   function mapSrc(portrait) {
     return portrait
@@ -621,7 +623,277 @@
       canopy: state.canopyWeight.slice(),
     };
     for (const id of felledTrees[layoutKey(portrait)]) paintClearing(planClearing(id), 1);
+    donors = findDonors();
+    for (const tree of plantedTrees[layoutKey(portrait)]) {
+      tree.painted = false;
+      tree.under = null;
+      if (!tree.felled) paintGrown(tree);
+    }
     if (!state.running) drawStatic();
+  }
+
+  function findDonors() {
+    const { labels, bounds } = state.clearing;
+    const found = [];
+    for (let label = 1; label < bounds.length; label += 1) {
+      const box = bounds[label];
+      if (!box) continue;
+      const width = box.x1 - box.x0 + 1;
+      const height = box.y1 - box.y0 + 1;
+      if (width < 22 || width > 44 || height < 24 || height > 54) continue;
+      let pixels = 0;
+      let foreign = 0;
+      let leafy = 0;
+      let gray = 0;
+      let wet = 0;
+      const x0 = Math.max(0, box.x0 - 4);
+      const y0 = Math.max(0, box.y0 - 4);
+      const x1 = Math.min(state.width - 1, box.x1 + 4);
+      const y1 = Math.min(state.height - 1, box.y1 + 4);
+      const forest = state.clearing.forest;
+      for (let y = y0; y <= y1; y += 1) {
+        for (let x = x0; x <= x1; x += 1) {
+          const i = y * state.width + x;
+          const at = labels[i];
+          if (state.water[i]) wet += 1;
+          const p = i * 4;
+          const r = forest[p];
+          const g = forest[p + 1];
+          const b = forest[p + 2];
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          if (sat < 28 && Math.abs(r - g) < 12 && Math.abs(g - b) < 16 && r > 80) gray += 1;
+          if (at === label) {
+            pixels += 1;
+            if (g > r + 1 && g > b && g > 26) leafy += 1;
+          } else if (at) foreign += 1;
+        }
+      }
+      if (pixels >= 300 && foreign <= 40 && wet === 0 && gray <= 4 && leafy / pixels >= 0.62) {
+        found.push(label - 1);
+      }
+    }
+    return found;
+  }
+
+  function grassy(data, i) {
+    const p = i * 4;
+    const r = data[p];
+    const g = data[p + 1];
+    const b = data[p + 2];
+    return g > r + 2 && g > b && g > 40 && b < 120;
+  }
+
+  function openPixel(i, grass, labels) {
+    if (state.water[i]) return false;
+    const p = i * 4;
+    const delta =
+      Math.abs(state.source[p] - grass[p]) +
+      Math.abs(state.source[p + 1] - grass[p + 1]) +
+      Math.abs(state.source[p + 2] - grass[p + 2]);
+    // Standing forest still differs from the cleared map. A felled stump matches it.
+    if (labels[i] ? delta > 24 : delta > 30) return false;
+    return grassy(state.source, i);
+  }
+
+  function groundFits(layout, x, y, half) {
+    if (layout !== layoutKey(state.portrait) || !state.clearing) return false;
+    const { grass, labels } = state.clearing;
+    const x0 = Math.max(0, Math.floor(x - half));
+    const y0 = Math.max(0, Math.floor(y - half * 2));
+    const x1 = Math.min(state.width - 1, Math.ceil(x + half));
+    const y1 = Math.min(state.height - 1, Math.ceil(y + 2));
+    let clear = 0;
+    let total = 0;
+    for (let py = y0; py <= y1; py += 2) {
+      for (let px = x0; px <= x1; px += 2) {
+        const i = py * state.width + px;
+        total += 1;
+        if (state.water[i]) return false;
+        if (openPixel(i, grass, labels)) clear += 1;
+      }
+    }
+    return total > 0 && clear / total >= 0.78;
+  }
+
+  function treeSize(layout) {
+    if (layout !== layoutKey(state.portrait) || !state.clearing) return null;
+    if (!donors.length) donors = findDonors();
+    if (!donors.length) return null;
+    const donor = donors[Math.floor(Math.random() * donors.length)];
+    const box = state.clearing.bounds[donor + 1];
+    if (!box) return null;
+    return {
+      donor,
+      half: Math.max(8, Math.round((box.x1 - box.x0 + 1) / 2)),
+    };
+  }
+
+  function refreshRegion(x0, y0, width, height) {
+    state.map.getContext("2d").putImageData(state.mapPixels, 0, 0, x0, y0, width, height);
+    if (state.gl) state.gl.update(x0, y0, width, height);
+    const active = [];
+    for (let i = 0; i < state.canopyWeight.length; i += 1) {
+      if (state.canopyWeight[i] > 0.03 || state.waterWeight[i] > 0.03) active.push(i);
+    }
+    state.active = active;
+    if (!state.running) drawStatic();
+  }
+
+  function paintGrown(tree) {
+    if (!state.clearing || tree.painted) return;
+    const donor = tree.donor;
+    const box = state.clearing.bounds[donor + 1];
+    if (!box) return;
+    const [trunkX, trunkY] = tree.trunk;
+    const pad = 3;
+    const x0 = Math.max(0, box.x0 - pad);
+    const y0 = Math.max(0, box.y0 - pad);
+    const x1 = Math.min(state.width - 1, box.x1 + pad);
+    const y1 = Math.min(state.height - 1, box.y1 + pad);
+    const width = x1 - x0 + 1;
+    const height = y1 - y0 + 1;
+    const under = new Uint8ClampedArray(width * height * 4);
+    const underCanopy = new Float32Array(width * height);
+    const { labels, forest, grass, canopy } = state.clearing;
+
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        const dx = Math.round(tree.x + (x - trunkX));
+        const dy = Math.round(tree.y + (y - trunkY));
+        if (dx < 0 || dy < 0 || dx >= state.width || dy >= state.height) continue;
+        const src = y * state.width + x;
+        const dst = dy * state.width + dx;
+        const n = (y - y0) * width + (x - x0);
+        const dp = dst * 4;
+        under.set(state.source.subarray(dp, dp + 4), n * 4);
+        underCanopy[n] = state.canopyWeight[dst];
+
+        const label = labels[src];
+        let near = label === donor + 1;
+        if (!near) {
+          for (let oy = -2; oy <= 2 && !near; oy += 1) {
+            for (let ox = -2; ox <= 2; ox += 1) {
+              const xx = x + ox;
+              const yy = y + oy;
+              if (xx < 0 || yy < 0 || xx >= state.width || yy >= state.height) continue;
+              if (labels[yy * state.width + xx] === donor + 1) near = true;
+            }
+          }
+        }
+        if (!near) continue;
+        const sp = src * 4;
+        const diff =
+          Math.abs(forest[sp] - grass[sp]) +
+          Math.abs(forest[sp + 1] - grass[sp + 1]) +
+          Math.abs(forest[sp + 2] - grass[sp + 2]);
+        let alpha = Math.max(0, Math.min(1, (diff - 12) / 36));
+        if (label === donor + 1) alpha = Math.max(alpha, 0.94);
+        if (alpha < 0.08) continue;
+        for (let c = 0; c < 3; c += 1) {
+          state.source[dp + c] = forest[sp + c] * alpha + state.source[dp + c] * (1 - alpha);
+        }
+        state.canopyWeight[dst] = Math.max(
+          state.canopyWeight[dst],
+          canopy[src] * alpha,
+        );
+      }
+    }
+
+    tree.under = {
+      x0: Math.round(tree.x + (x0 - trunkX)),
+      y0: Math.round(tree.y + (y0 - trunkY)),
+      width,
+      height,
+      pixels: under,
+      canopy: underCanopy,
+    };
+    tree.painted = true;
+    const rx0 = Math.max(0, tree.under.x0);
+    const ry0 = Math.max(0, tree.under.y0);
+    const rx1 = Math.min(state.width, tree.under.x0 + width);
+    const ry1 = Math.min(state.height, tree.under.y0 + height);
+    if (rx1 > rx0 && ry1 > ry0) refreshRegion(rx0, ry0, rx1 - rx0, ry1 - ry0);
+  }
+
+  function plantTree(layout, x, y, donorId) {
+    if (layout !== layoutKey(state.portrait) || !state.clearing) return null;
+    if (!donors.length) donors = findDonors();
+    if (!donors.length) return null;
+    const donor = donorId ?? donors[Math.floor(Math.random() * donors.length)];
+    const box = state.clearing.bounds[donor + 1];
+    if (!box) return null;
+    const id = 10000 + plantedTrees[layout].length;
+    const tree = {
+      id,
+      x,
+      y,
+      donor,
+      half: Math.max(8, Math.round((box.x1 - box.x0 + 1) / 2)),
+      trunk: trunkOf(donor),
+      felled: false,
+      painted: false,
+    };
+    plantedTrees[layout].push(tree);
+    paintGrown(tree);
+    return { id, half: tree.half };
+  }
+
+  function trunkOf(donor) {
+    const label = donor + 1;
+    const box = state.clearing.bounds[label];
+    const { labels } = state.clearing;
+    const xs = [];
+    let y1 = box.y0;
+    for (let y = box.y0; y <= box.y1; y += 1) {
+      for (let x = box.x0; x <= box.x1; x += 1) {
+        if (labels[y * state.width + x] !== label) continue;
+        y1 = y;
+        if (y > box.y0 + (box.y1 - box.y0) * 0.7) xs.push(x);
+      }
+    }
+    xs.sort((a, b) => a - b);
+    return [xs[Math.floor(xs.length / 2)] || Math.round((box.x0 + box.x1) / 2), y1];
+  }
+
+  function liftGrown(tree) {
+    if (!tree.painted || !tree.under) return;
+    const { x0, y0, width, height, pixels, canopy } = tree.under;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const dx = x0 + x;
+        const dy = y0 + y;
+        if (dx < 0 || dy < 0 || dx >= state.width || dy >= state.height) continue;
+        const n = y * width + x;
+        const dst = dy * state.width + dx;
+        state.source.set(pixels.subarray(n * 4, n * 4 + 4), dst * 4);
+        state.canopyWeight[dst] = canopy[n];
+      }
+    }
+    tree.painted = false;
+  }
+
+  function grownOver(plan) {
+    const x1 = plan.x0 + plan.width;
+    const y1 = plan.y0 + plan.height;
+    return plantedTrees[layoutKey(state.portrait)].filter((tree) => {
+      if (tree.felled || !tree.painted || !tree.under) return false;
+      const box = tree.under;
+      return box.x0 < x1 && box.x0 + box.width > plan.x0 && box.y0 < y1 && box.y0 + box.height > plan.y0;
+    });
+  }
+
+  function uprootTree(layout, id) {
+    const tree = plantedTrees[layout].find((item) => item.id === id);
+    if (!tree || tree.felled) return;
+    tree.felled = true;
+    if (layout !== layoutKey(state.portrait) || !tree.painted || !tree.under) return;
+    const { x0, y0, width, height } = tree.under;
+    liftGrown(tree);
+    const rx0 = Math.max(0, x0);
+    const ry0 = Math.max(0, y0);
+    const rx1 = Math.min(state.width, x0 + width);
+    const ry1 = Math.min(state.height, y0 + height);
+    if (rx1 > rx0 && ry1 > ry0) refreshRegion(rx0, ry0, rx1 - rx0, ry1 - ry0);
   }
 
   function planClearing(id) {
@@ -678,6 +950,9 @@
     const clearing = state.clearing;
     clearing.alpha = clearing.alpha || new Float32Array(state.width * state.height);
     const { x0, y0, width, height, from, to } = plan;
+    // Lift any grown tree first so the clearing writes the ground underneath it.
+    const lifted = grownOver(plan);
+    for (const tree of lifted) liftGrown(tree);
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const n = y * width + x;
@@ -697,6 +972,7 @@
     }
     state.map.getContext("2d").putImageData(state.mapPixels, 0, 0, x0, y0, width, height);
     if (state.gl) state.gl.update(x0, y0, width, height);
+    for (const tree of lifted) paintGrown(tree);
   }
 
   function paintClearings(now) {
@@ -730,7 +1006,7 @@
     if (!document.hidden) start();
   }
 
-  window.manorMap = { clearTree, setPaused };
+  window.manorMap = { clearTree, setPaused, plantTree, uprootTree, groundFits, treeSize };
 
   function weightTexture(weight) {
     const data = new Uint8Array(weight.length * 4);
