@@ -323,9 +323,9 @@ body {
   height: 100%;
 }
 
+/* Only fetches the map early. The canvas shows it, once the felled trees are cleared. */
 .game__map {
-  object-fit: cover;
-  object-position: center center;
+  visibility: hidden;
 }
 
 .game__canvas {
@@ -338,10 +338,6 @@ body {
 
 .game.is-live .game__canvas {
   opacity: 1;
-}
-
-.game.is-live .game__map {
-  visibility: hidden;
 }
 
 .game__canvas {
@@ -1827,10 +1823,6 @@ button.structure:focus-visible .structure__name {
   .scroll__begin {
     bottom: 16%;
     padding: 0.7rem 1.35rem;
-  }
-
-  .game__map {
-    object-position: center center;
   }
 
   .hero__content {

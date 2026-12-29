@@ -181,7 +181,7 @@
   // What each kind of work earns: resource, amount, and how often in milliseconds.
   const YIELDS = {
     farming: [["food", 10, 15000]],
-    chopping: [["wood", 5, 30000]],
+    chopping: [["wood", 5, 20000]],
     mining: [["stone", 10, 60000], ["iron", 5, 60000], ["gold", 5, 120000]],
   };
   const POSES = [
@@ -199,7 +199,7 @@
   const CHARGE_SPEED = 104;
   const SWING_MS = 400;
   const ARROW_MS = 220;
-  const FELL_TREE_MS = 60000;
+  const FELL_TREE_MS = 40000;
   const GROW_TREE_MS = 90000;
   const PRAYERS_FOR_MIRACLE = 100;
   // One roll of a three-sided die picks one of these.
@@ -279,13 +279,14 @@
     },
   };
   for (const [layout, land] of Object.entries(lands)) {
+    const startCleared = new Set(window.manorStartClearing?.[layout]);
     land.trees = (window.manorTrees?.[layout] || []).map(([x, y, half], id) => ({
       id,
       x,
       y,
       half,
       chopped: 0,
-      felled: false,
+      felled: startCleared.has(id),
       grown: false,
     }));
   }
@@ -1272,13 +1273,14 @@
     const faster =
       (pose === "farming" && hasBuilt("Watermill")) ||
       (pose === "chopping" && hasBuilt("Sawmill"));
+    const effort = faster ? STEP_MS * 1.5 : STEP_MS;
+    const done = (villager.worked / STEP_MS) * effort;
     for (const [name, amount, every] of YIELDS[pose] || []) {
-      const pace = faster ? every / 1.5 : every;
-      if (villager.worked % pace === 0) addResource(name, amount);
+      if (done % every < effort) addResource(name, amount);
     }
     if (pose === "chopping") {
       const { tree } = villager;
-      tree.chopped += faster ? STEP_MS * 1.5 : STEP_MS;
+      tree.chopped += effort;
       if (tree.chopped >= FELL_TREE_MS) {
         fell(tree);
         if (!buildMenu.hidden) syncBuildMenu();
