@@ -379,6 +379,10 @@ body {
   visibility: hidden;
 }
 
+.villager.is-inside {
+  display: none;
+}
+
 .villager {
   position: absolute;
   display: flex;

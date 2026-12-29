@@ -23,10 +23,12 @@
   const monkCurrent = document.getElementById("monk-menu-current");
   const prayNote = document.getElementById("pray-note");
   const scribeNote = document.getElementById("scribe-note");
+  const researchNote = document.getElementById("research-note");
   const hint = document.querySelector(".game__hint");
   if (!buildToggle || !buildMenu || !farmNote || !mineChoice || !chapelMenu || !monkMenu) return;
   const monkChoices = monkMenu.querySelectorAll(".task-menu__choice");
   const scribeChoice = monkMenu.querySelector('[data-monk-task="Scribe"]');
+  const researchChoice = monkMenu.querySelector('[data-monk-task="Research"]');
 
   const portraitQuery = window.matchMedia("(max-width: 700px)");
   const villagers = [
@@ -107,6 +109,40 @@
       depth: 40,
       undiscovered: true,
     },
+    {
+      name: "Watermill",
+      cost: { wood: 500, stone: 300, food: 200 },
+      seconds: 180,
+      width: 96,
+      height: 72,
+      depth: 32,
+      once: true,
+      undiscovered: true,
+      research: true,
+      byRiver: true,
+    },
+    {
+      name: "Sawmill",
+      cost: { wood: 750, stone: 100, iron: 100 },
+      seconds: 180,
+      width: 100,
+      height: 70,
+      depth: 32,
+      once: true,
+      undiscovered: true,
+      research: true,
+    },
+    {
+      name: "Garrison",
+      cost: { wood: 300, stone: 300, iron: 100 },
+      seconds: 180,
+      width: 104,
+      height: 86,
+      depth: 36,
+      once: true,
+      undiscovered: true,
+      research: true,
+    },
   ];
   const library = buildings.find((type) => type.name === "Library");
   const MONK_COST = { food: 500, gold: 100 };
@@ -137,6 +173,7 @@
   const MIRACLES = [{ food: 100 }, { wood: 50 }, { gold: 10 }];
   const MIRACLE_SHOWN_MS = 6000;
   const DISCOVER_LIBRARY_MS = 300000;
+  const RESEARCH_MS = 180000;
   const PRAYER_LAP_MS = 14000;
   const WALK_SPEED = 52;
   const STEP_MS = 10;
@@ -304,6 +341,11 @@
     if (built) return built.done ? "Already built" : "Already being built";
     const missing = missingFor(type.cost, villager.project?.type.cost);
     if (findSite(type, villager, others)) return missing && `Missing: ${missing}`;
+    if (type.byRiver) {
+      return missing
+        ? `Missing: ${missing}, cleared land beside the stream`
+        : "Missing: cleared land beside the stream. Chop down trees by the water.";
+    }
     return missing
       ? `Missing: ${missing}, cleared land`
       : "Missing: cleared land. Chop down more trees.";
@@ -340,6 +382,9 @@
     const ground = groundOf(type, spot);
     const outline = groundOf({ ...type, depth: type.height }, spot);
     const bank = type.width / 2 + 24;
+    const besideWater = type.byRiver
+      ? riverBeside(type, spot)
+      : [ground[1], spot.y].every((y) => Math.abs(spot.x - riverX(y)) > bank);
     // Whoever lives in a cottage waits beside it, and must not block the manor.
     const porch = type.name === "Cottage" ? 46 : 0;
     const withPorch = [outline[0] - porch, outline[1], outline[2] + porch, outline[3]];
@@ -356,7 +401,7 @@
       return box;
     };
     return (
-      [ground[1], spot.y].every((y) => Math.abs(spot.x - riverX(y)) > bank) &&
+      besideWater &&
       sameBank({ x: spot.x, y: ground[1] }, spot) &&
       !overlaps(withPorch, land.manorSpace) &&
       !land.pits.some(([x, y]) =>
@@ -397,11 +442,53 @@
     return spots;
   }
 
+  // The watermill sits on the bank: its near wall is just off the water.
+  function riverBeside(type, spot) {
+    const ground = groundOf(type, spot);
+    let nearest = Infinity;
+    for (let y = ground[1]; y <= spot.y; y += 4) {
+      const rx = riverX(y);
+      if (rx > ground[0] && rx < ground[2]) return false;
+      const dist = rx < ground[0] ? ground[0] - rx : rx - ground[2];
+      nearest = Math.min(nearest, dist);
+    }
+    return nearest >= 10 && nearest <= 36;
+  }
+
+  function bankSites(type, others) {
+    const land = lands[layout];
+    const { scale } = mapView();
+    const homes = villagers
+      .filter(({ cottage }) => !cottage || cottage.sites[layout])
+      .map(homeOf);
+    const spots = [];
+    for (let y = 80; y < land.height - 12; y += 8) {
+      const rx = riverX(y);
+      for (const side of [-1, 1]) {
+        const spot = { x: rx + side * (type.width / 2 + 22), y };
+        if (isOpenGround(type, spot, others, scale, homes)) spots.push(spot);
+      }
+    }
+    return spots;
+  }
+
   function findSite(type, from, others) {
     const land = lands[layout];
     if (type.onRock) return { x: land.mine[0], y: land.mine[1] };
     const view = mapView();
     const cleared = land.trees.filter((tree) => tree.felled);
+    if (type.byRiver) {
+      return bankSites(type, others)
+        .filter((spot) =>
+          cleared.some((tree) => Math.hypot(tree.x - spot.x, tree.y - spot.y) < type.width + 18),
+        )
+        .map((spot) => ({ spot, cost: walkCost(from, spot) }))
+        .sort((a, b) => a.cost - b.cost)
+        .find(
+          ({ spot }) =>
+            !treesInTheWay(type, spot).length && isBuildingInView(type, spot, view),
+        )?.spot;
+    }
     return sitesAround(type, cleared, others)
       .map((spot) => ({ spot, cost: walkCost(from, spot) }))
       .sort((a, b) => a.cost - b.cost)
@@ -495,10 +582,16 @@
     const view = mapView();
     const site = findSite(type, from, others);
     if (site) return site;
-    const spots = sitesAround(type, lands[layout].trees, others);
+    const spots = type.byRiver
+      ? bankSites(type, others)
+      : sitesAround(type, lands[layout].trees, others);
     const spot =
       nearest(from, spots.filter((item) => isBuildingInView(type, item, view))) ||
-      nearest(from, spots);
+      nearest(from, spots) ||
+      (type.byRiver
+        ? { x: riverX(lands[layout].height * 0.62) + type.width / 2 + 22, y: lands[layout].height * 0.62 }
+        : nearest(from, sitesAround(type, lands[layout].trees, others)));
+    if (!spot) return findSite(buildings[0], from, others);
     treesInTheWay(type, spot).forEach(fell);
     return spot;
   }
@@ -700,12 +793,33 @@
     }
   }
 
+  function libraryHall() {
+    return structures.find((item) => item.done && item.type.name === "Library");
+  }
+
+  function researchLeft() {
+    return buildings.some((type) => type.research && type.undiscovered);
+  }
+
+  function hasBuilt(name) {
+    return structures.some((item) => item.done && item.type.name === name);
+  }
+
+  function showMonk(monk, shown) {
+    monk.inside = !shown;
+    monk.button.classList.toggle("is-inside", !shown);
+    monk.button.toggleAttribute("aria-hidden", !shown);
+  }
+
   function chooseMonkTarget(monk) {
     monk.lag = null;
     monk.arrived = false;
     monk.target = null;
+    showMonk(monk, true);
     if (monk.task === "Pray") {
       monk.target = joinPrayerPath(monk);
+    } else if (monk.task === "Research" && libraryHall()) {
+      monk.target = { ...besideBuilding(libraryHall()), pose: null };
     } else {
       const pose = monk.task === "Scribe" ? "writing" : null;
       monk.target = { ...findMonkSpot(monk), pose };
@@ -718,12 +832,51 @@
 
   // Puts a monk straight where his task is, without the walk.
   function placeMonk(monk) {
+    if (monk.inside && monk.task === "Research" && libraryHall()) {
+      const door = besideBuilding(libraryHall());
+      Object.assign(monk, { x: door.x, y: door.y, target: { ...door, pose: null }, arrived: true });
+      showMonk(monk, false);
+      return;
+    }
     const { x, y } = monk.chapel.sites[layout];
     Object.assign(monk, { x, y: y + 8, target: null });
     chooseMonkTarget(monk);
     monk.x = monk.target.x;
     monk.y = monk.target.y;
     arrive(monk);
+  }
+
+  function research(monk) {
+    if (!monk.inside) {
+      showMonk(monk, false);
+      return;
+    }
+    monk.researched += STEP_MS;
+    if (monk.researched >= RESEARCH_MS) finishResearch(monk);
+  }
+
+  function finishResearch(monk) {
+    monk.researched = 0;
+    monk.task = null;
+    const door = libraryHall() ? besideBuilding(libraryHall()) : findMonkSpot(monk);
+    Object.assign(monk, { x: door.x, y: door.y, target: null, arrived: true });
+    showMonk(monk, true);
+    setPose(monk, "idle");
+    const left = buildings.filter((type) => type.research && type.undiscovered);
+    if (!left.length) {
+      announce(`${monk.name} found no new building left to discover.`);
+    } else {
+      const type = left[Math.floor(Math.random() * left.length)];
+      type.undiscovered = false;
+      type.item.hidden = false;
+      announce(`${monk.name} has discovered how to build a ${type.name}.`);
+    }
+    syncMonk(monk);
+    chooseMonkTarget(monk);
+    if (openId) {
+      syncMenu();
+      positionMenu();
+    }
   }
 
   function finishProject(villager) {
@@ -757,6 +910,15 @@
       mineChoice.hidden = false;
       choices.classList.add("has-mine");
       news += " Villagers can now be assigned to Mine.";
+    } else if (type.name === "Library") {
+      researchChoice.hidden = false;
+      news += " Monks can now Research here.";
+    } else if (type.name === "Watermill") {
+      news += " Food is now produced 1.5 times faster.";
+    } else if (type.name === "Sawmill") {
+      news += " Wood is now chopped 1.5 times faster.";
+    } else if (type.name === "Garrison") {
+      news += " Military units can be raised here later.";
     }
     announce(news);
     syncVillager(villager);
@@ -1052,12 +1214,16 @@
     const { pose } = villager.target;
     if (!pose) return;
     villager.worked += STEP_MS;
+    const faster =
+      (pose === "farming" && hasBuilt("Watermill")) ||
+      (pose === "chopping" && hasBuilt("Sawmill"));
     for (const [name, amount, every] of YIELDS[pose] || []) {
-      if (villager.worked % every === 0) addResource(name, amount);
+      const pace = faster ? every / 1.5 : every;
+      if (villager.worked % pace === 0) addResource(name, amount);
     }
     if (pose === "chopping") {
       const { tree } = villager;
-      tree.chopped += STEP_MS;
+      tree.chopped += faster ? STEP_MS * 1.5 : STEP_MS;
       if (tree.chopped >= FELL_TREE_MS) {
         fell(tree);
         if (!buildMenu.hidden) syncBuildMenu();
@@ -1246,6 +1412,7 @@
         if (!monk.arrived) walk(monk);
         else if (monk.task === "Pray") pray(monk);
         else if (monk.task === "Scribe") write(monk);
+        else if (monk.task === "Research") research(monk);
         else continue;
         moving.add(monk);
       }
@@ -1494,6 +1661,8 @@
       task: null,
       prayed: 0,
       written: 0,
+      researched: 0,
+      inside: false,
     };
     button.querySelector(".villager__name").textContent = monk.name;
     button.addEventListener("click", () => openMonkMenu(monk));
@@ -1513,6 +1682,9 @@
     }
     if (monk.task === "Scribe") {
       return `Scribe ${timeLeft(DISCOVER_LIBRARY_MS - monk.written)}`;
+    }
+    if (monk.task === "Research") {
+      return `Research ${timeLeft(RESEARCH_MS - monk.researched)}`;
     }
     return "Unassigned";
   }
@@ -1535,7 +1707,7 @@
   }
 
   function syncMonkMenu() {
-    const { name, task, prayed, written } = openMonk;
+    const { name, task, prayed, written, researched } = openMonk;
     setText(monkTitle, name);
     setText(monkCurrent, task ? `Currently: ${task}` : "No task yet");
     setText(prayNote, `${Math.floor(prayed / 1000)}/${PRAYERS_FOR_MIRACLE} prayer points`);
@@ -1546,6 +1718,17 @@
         : "Library discovered",
     );
     scribeChoice.setAttribute("aria-disabled", String(!library.undiscovered));
+    researchChoice.hidden = !libraryHall();
+    setText(
+      researchNote,
+      researchLeft()
+        ? `${timeLeft(RESEARCH_MS - researched)} in the Library`
+        : "Every building discovered",
+    );
+    researchChoice.setAttribute(
+      "aria-disabled",
+      String(!libraryHall() || !researchLeft()),
+    );
     for (const choice of monkChoices) {
       const selected = choice.dataset.monkTask === task;
       choice.classList.toggle("is-selected", selected);
@@ -1565,6 +1748,7 @@
 
   function assignMonk(task) {
     if (!openMonk || (task === "Scribe" && !library.undiscovered)) return;
+    if (task === "Research" && (!libraryHall() || !researchLeft())) return;
     const monk = openMonk;
     if (monk.task !== task) {
       monk.task = task;
@@ -1708,7 +1892,7 @@
   }
 
   window.manorVillage = {
-    hasBuilt: (name) => structures.some((item) => item.done && item.type.name === name),
+    hasBuilt,
   };
 
   placeVillagers();
