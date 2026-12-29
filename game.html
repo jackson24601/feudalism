@@ -152,6 +152,22 @@
           <button class="task-menu__close" type="button">Close</button>
         </div>
       </div>
+      <div
+        class="task-menu"
+        id="garrison-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="garrison-menu-title"
+        hidden
+      >
+        <div class="task-menu__panel">
+          <p class="task-menu__kicker">Your building</p>
+          <h2 class="task-menu__title" id="garrison-menu-title">Garrison</h2>
+          <p class="task-menu__current" id="garrison-status">Ready to train one unit</p>
+          <ul class="build-menu build-menu--single" id="unit-options" aria-label="Military units"></ul>
+          <button class="task-menu__close" type="button">Close</button>
+        </div>
+      </div>
       <div class="resource-bar" aria-label="Available resources">
         <p class="resource">
           <span class="resource__icon resource__icon--gold" aria-hidden="true"></span>
