@@ -24,8 +24,12 @@
   const prayNote = document.getElementById("pray-note");
   const scribeNote = document.getElementById("scribe-note");
   const researchNote = document.getElementById("research-note");
+  const garrisonMenu = document.getElementById("garrison-menu");
+  const garrisonStatus = document.getElementById("garrison-status");
+  const unitOptions = document.getElementById("unit-options");
   const hint = document.querySelector(".game__hint");
   if (!buildToggle || !buildMenu || !farmNote || !mineChoice || !chapelMenu || !monkMenu) return;
+  if (!garrisonMenu) return;
   const monkChoices = monkMenu.querySelectorAll(".task-menu__choice");
   const scribeChoice = monkMenu.querySelector('[data-monk-task="Scribe"]');
   const researchChoice = monkMenu.querySelector('[data-monk-task="Research"]');
@@ -146,6 +150,28 @@
   ];
   const library = buildings.find((type) => type.name === "Library");
   const MONK_COST = { food: 500, gold: 100 };
+  // Every strikeMs in range a unit flips a coin, and on a 1 it does its damage.
+  const unitTypes = [
+    {
+      name: "Spearman",
+      cost: { iron: 50, gold: 5 },
+      seconds: 120,
+      hitPoints: 15,
+      damage: 2,
+      strikeMs: 2000,
+      about: "15 hit points. 2 damage up close.",
+    },
+    {
+      name: "Archer",
+      cost: { iron: 25, wood: 50, gold: 15 },
+      seconds: 240,
+      hitPoints: 5,
+      damage: 3,
+      strikeMs: 3000,
+      rangeCm: 2,
+      about: "5 hit points. 3 damage from 2 cm.",
+    },
+  ];
   const NEW_NAMES = [
     "Frida", "Godwin", "Hilda", "Ivo", "Joan", "Kenric", "Lettice", "Maud",
     "Nicholas", "Osric", "Petra", "Rowena", "Sibyl", "Thurstan", "Wulfric",
@@ -166,6 +192,13 @@
   const STRIKE_MS = 2000;
   const WOLF_SPEED = 170;
   const WOLF_FALL_MS = 2400;
+  // Any blow that lands kills a wolf.
+  const WOLF_HIT_POINTS = 1;
+  // One centimeter on screen, as CSS measures it.
+  const CM_PX = 96 / 2.54;
+  const CHARGE_SPEED = 104;
+  const SWING_MS = 400;
+  const ARROW_MS = 220;
   const FELL_TREE_MS = 60000;
   const GROW_TREE_MS = 90000;
   const PRAYERS_FOR_MIRACLE = 100;
@@ -265,6 +298,8 @@
   const tasks = Object.create(null);
   let structures = [];
   const monks = [];
+  const units = [];
+  let garrison = null;
   let prayerClock = 0;
   let wolves = [];
   let wolfClock = 0;
@@ -274,6 +309,7 @@
   let openId = null;
   let openChapel = null;
   let openMonk = null;
+  let garrisonOpen = false;
   let lastFocus = null;
 
   function roll(sides) {
@@ -307,6 +343,7 @@
     if (node) node.textContent = String(stock[name]);
     if (!buildMenu.hidden) syncBuildMenu();
     if (openChapel) syncChapelMenu();
+    if (garrisonOpen) syncGarrisonMenu();
   }
 
   function addResources(amounts, sign) {
@@ -377,6 +414,11 @@
     });
   }
 
+  // Clicking one of these opens its menu, and its name hangs underneath.
+  function hasMenu(type) {
+    return type.name === "Chapel" || type.name === "Garrison";
+  }
+
   function isOpenGround(type, spot, others, scale, homes) {
     const land = lands[layout];
     const ground = groundOf(type, spot);
@@ -388,7 +430,7 @@
     // Whoever lives in a cottage waits beside it, and must not block the manor.
     const porch = type.name === "Cottage" ? 46 : 0;
     const withPorch = [outline[0] - porch, outline[1], outline[2] + porch, outline[3]];
-    // Leaves room for the name that hangs under a chapel.
+    // Leaves room for the name that hangs under some buildings.
     const label = 24 / scale;
     const spread = (kind, at) => {
       const box = groundOf({ ...kind, depth: kind.height }, at, 4);
@@ -396,8 +438,8 @@
         // Monks at prayer walk close around it.
         box[0] -= 20;
         box[2] += 20;
-        box[3] += label;
       }
+      if (hasMenu(kind)) box[3] += label;
       return box;
     };
     return (
@@ -614,7 +656,7 @@
 
   function startProject(villager, type) {
     const site = findSite(type, villager, structures);
-    const node = document.createElement(type.name === "Chapel" ? "button" : "div");
+    const node = document.createElement(hasMenu(type) ? "button" : "div");
     const art = `<img src="assets/building-${type.name.toLowerCase()}.webp" alt="" />`;
     node.className = "structure is-unfinished";
     node.innerHTML =
@@ -622,7 +664,7 @@
       `<span class="structure__art">${art}</span>` +
       '<span class="structure__progress"><span></span></span>' +
       '<span class="structure__time"></span>';
-    if (type.name === "Chapel") {
+    if (hasMenu(type)) {
       node.type = "button";
       node.disabled = true;
     }
@@ -692,7 +734,7 @@
         Math.abs(spot.x - riverX(spot.y)) > 26 &&
         !isOnSolid(spot),
     );
-    const others = [...villagers, ...monks].filter((other) => other !== monk);
+    const others = [...villagers, ...monks, ...units].filter((other) => other !== monk);
     const height = figureHeight(monk);
     const roomy = open.find((spot) => !isCrowded(spot, others, view, height));
     if (roomy) return { ...roomy, facing: roomy.x < site.x ? 1 : -1 };
@@ -879,6 +921,22 @@
     }
   }
 
+  function openDoors({ type, node }, onOpen) {
+    node.disabled = false;
+    node.setAttribute("aria-label", `Open the ${type.name.toLowerCase()}`);
+    node.setAttribute("aria-haspopup", "dialog");
+    node.insertAdjacentHTML(
+      "beforeend",
+      `<span class="structure__name" aria-hidden="true">${type.name}</span>`,
+    );
+    node.addEventListener("click", onOpen);
+    const view = mapView();
+    for (const villager of villagers) {
+      const idle = !tasks[villager.id] && !villager.foe;
+      if (idle && hidesDoor(villager, view, figureHeight(villager))) chooseTarget(villager);
+    }
+  }
+
   function finishProject(villager) {
     const structure = villager.project;
     const { type, node } = structure;
@@ -896,14 +954,7 @@
     } else if (type.name === "Farm") {
       news += " One more villager can farm.";
     } else if (type.name === "Chapel") {
-      node.disabled = false;
-      node.setAttribute("aria-label", "Open the chapel");
-      node.setAttribute("aria-haspopup", "dialog");
-      node.insertAdjacentHTML(
-        "beforeend",
-        '<span class="structure__name" aria-hidden="true">Chapel</span>',
-      );
-      node.addEventListener("click", () => openChapelMenu(structure));
+      openDoors(structure, () => openChapelMenu(structure));
       structure.monks = [];
       news += " Click it to train monks.";
     } else if (type.name === "Mine") {
@@ -918,7 +969,11 @@
     } else if (type.name === "Sawmill") {
       news += " Wood is now chopped 1.5 times faster.";
     } else if (type.name === "Garrison") {
-      news += " Military units can be raised here later.";
+      openDoors(structure, openGarrisonMenu);
+      structure.training = null;
+      structure.trained = 0;
+      garrison = structure;
+      news += " Click it to train military units.";
     }
     announce(news);
     syncVillager(villager);
@@ -1048,13 +1103,13 @@
     return [roomy, visible, free].map((spots) => nearest(villager, spots)).find(Boolean);
   }
 
-  // A figure standing in front of a chapel would take the clicks meant for it.
-  function hidesChapel(spot, view, height) {
+  // A figure standing in front of a chapel or garrison would take its clicks.
+  function hidesDoor(spot, view, height) {
     const half = 20 / view.scale;
     const figure = [spot.x - half, spot.y - height / view.scale, spot.x + half, spot.y];
     return structures.some(({ type, sites }) => {
       const site = sites[layout];
-      if (type.name !== "Chapel" || !site || spot.y < site.y) return false;
+      if (!hasMenu(type) || !site || spot.y < site.y) return false;
       return overlaps(figure, groundOf({ ...type, depth: type.height }, site));
     });
   }
@@ -1064,7 +1119,7 @@
     const home = homeOf(villager);
     const view = mapView();
     const height = figureHeight(villager);
-    const others = [...villagers, ...monks].filter((other) => other !== villager);
+    const others = [...villagers, ...monks, ...units].filter((other) => other !== villager);
     const step = (ELBOW_ROOM + 4) / view.scale;
     const spots = [home];
     if (villager.cottage) {
@@ -1081,7 +1136,7 @@
           Math.abs(spot.x - riverX(spot.y)) > 26 &&
           sameBank(spot, home) &&
           (spot === home || !isOnSolid(spot)) &&
-          !hidesChapel(spot, view, height) &&
+          !hidesDoor(spot, view, height) &&
           !isCrowded(spot, others, view, height),
       ) || home
     );
@@ -1137,7 +1192,7 @@
             Math.abs(spot.x - riverX(spot.y)) > 26 &&
             sameBank(spot, tree) &&
             !isOnSolid(spot) &&
-            !hidesChapel(spot, view, height) &&
+            !hidesDoor(spot, view, height) &&
             !isCrowded(spot, others, view, height),
         );
       const spot = nearest(villager, sides);
@@ -1243,8 +1298,8 @@
   }
 
   function sendWolf(view) {
-    const prey = villagers.filter(
-      (villager) => !wolves.some((wolf) => wolf.prey === villager),
+    const prey = [...villagers, ...units].filter(
+      (person) => !wolves.some((wolf) => wolf.prey === person),
     );
     if (!prey.length) return;
     const node = document.createElement("div");
@@ -1259,6 +1314,7 @@
       corner,
       prey: prey[roll(prey.length) - 1],
       reach: node.offsetWidth * 0.52,
+      hitPoints: WOLF_HIT_POINTS,
       fought: 0,
     };
     wolves.push(wolf);
@@ -1296,6 +1352,18 @@
     if (openId === prey.id) syncMenu();
   }
 
+  // Takes one step towards the goal, or returns false if already there.
+  function approach(mover, goal, speed) {
+    const dx = goal.x - mover.x;
+    const dy = goal.y - mover.y;
+    const distance = Math.hypot(dx, dy);
+    const stride = (speed * STEP_MS) / 1000;
+    if (distance <= stride) return false;
+    mover.x += (dx / distance) * stride;
+    mover.y += (dy / distance) * stride;
+    return true;
+  }
+
   function stepWolf(wolf, view) {
     if (wolf.prey?.foe === wolf) {
       wolf.fought += STEP_MS;
@@ -1304,13 +1372,8 @@
     }
     const goal = wolf.prey ? besidePrey(wolf, view) : cornerPoint(wolf.corner, view);
     const dx = goal.x - wolf.x;
-    const dy = goal.y - wolf.y;
-    const distance = Math.hypot(dx, dy);
-    const stride = (WOLF_SPEED * STEP_MS) / 1000;
-    if (distance > stride) {
+    if (approach(wolf, goal, WOLF_SPEED)) {
       if (Math.abs(dx) > 1) faceWolf(wolf, dx < 0 ? -1 : 1);
-      wolf.x += (dx / distance) * stride;
-      wolf.y += (dy / distance) * stride;
     } else if (wolf.prey) {
       startFight(wolf, view);
     } else {
@@ -1325,34 +1388,45 @@
     if (!prey.hitPoints) {
       wolf.prey = null;
       wolf.node.classList.remove("is-fighting");
-      loseVillager(prey);
-    } else if (roll(3) <= 2) {
-      killWolf(wolf, view);
+      if (units.includes(prey)) loseUnit(prey);
+      else loseVillager(prey);
+    } else if (villagers.includes(prey) && roll(3) <= 2) {
+      killWolf(wolf, prey, view);
     }
   }
 
-  function hurt(villager) {
-    villager.hitPoints -= 1;
-    showHealth(villager);
+  function showHit(node, damage) {
     const mark = document.createElement("span");
     mark.className = "villager__hit";
-    mark.textContent = "-1";
-    villager.button.querySelector(".villager__figure").append(mark);
+    mark.textContent = `-${damage}`;
+    node.append(mark);
     setTimeout(() => mark.remove(), 1000);
-    if (openId === villager.id) syncMenu();
   }
 
-  function showHealth({ button, hitPoints }) {
-    button.style.setProperty("--health", `${(hitPoints / MAX_HIT_POINTS) * 100}%`);
+  function hurt(person) {
+    person.hitPoints -= 1;
+    showHealth(person);
+    showHit(person.button.querySelector(".villager__figure"), 1);
+    if (units.includes(person)) syncUnit(person);
+    else if (openId === person.id) syncMenu();
   }
 
-  function killWolf(wolf, view) {
+  function showHealth({ button, hitPoints, type }) {
+    const most = type?.hitPoints || MAX_HIT_POINTS;
+    button.style.setProperty("--health", `${(hitPoints / most) * 100}%`);
+  }
+
+  function killWolf(wolf, killer, view) {
     const { node, prey } = wolf;
     wolves = wolves.filter((other) => other !== wolf);
     drawAt(node, wolf, view);
     node.classList.add("is-dead");
     setTimeout(() => node.remove(), WOLF_FALL_MS);
+    announce(`${killer.name} killed the wolf.`);
+    if (prey.foe !== wolf) return;
     prey.foe = null;
+    // Units go back to their post, or on to the next wolf, by themselves.
+    if (units.includes(prey)) return;
     if (!prey.target) {
       setPose(prey, "idle");
     } else if (prey.arrived) {
@@ -1363,7 +1437,6 @@
     }
     syncVillager(prey);
     if (openId === prey.id) syncMenu();
-    announce(`${prey.name} killed the wolf.`);
   }
 
   function loseVillager(villager) {
@@ -1381,6 +1454,232 @@
         : `The wolf killed ${villager.name}. No villagers are left. Reload to start again.`,
     );
     if (openId) syncMenu();
+  }
+
+  function trainUnit(type) {
+    if (!garrison || garrison.training || missingFor(type.cost)) return;
+    garrison.training = type;
+    garrison.trained = 0;
+    garrison.node.insertAdjacentHTML(
+      "beforeend",
+      '<span class="structure__progress"><span></span></span>' +
+        '<span class="structure__time"></span>',
+    );
+    syncTraining();
+    addResources(type.cost, -1);
+    announce(`The Garrison is training a unit: ${type.name}.`);
+  }
+
+  function trainingLeft() {
+    return timeLeft(garrison.training.seconds * 1000 - garrison.trained);
+  }
+
+  function syncTraining() {
+    const { training, trained, node } = garrison;
+    node.style.setProperty("--built", `${(trained / (training.seconds * 10)).toFixed(1)}%`);
+    setText(node.querySelector(".structure__time"), `${training.name} ${trainingLeft()}`);
+    if (garrisonOpen) setText(garrisonStatus, `Training: ${training.name}, ${trainingLeft()} left`);
+  }
+
+  function train() {
+    garrison.trained += STEP_MS;
+    if (garrison.trained < garrison.training.seconds * 1000) return;
+    const type = garrison.training;
+    garrison.training = null;
+    garrison.node.querySelector(".structure__progress").remove();
+    garrison.node.querySelector(".structure__time").remove();
+    addUnit(type);
+    if (garrisonOpen) syncGarrisonMenu();
+  }
+
+  function addUnit(type) {
+    const button = document.createElement("div");
+    button.className = `villager unit unit--${type.name.toLowerCase()}`;
+    button.setAttribute("role", "img");
+    button.innerHTML =
+      '<span class="villager__figure"><span class="villager__action"></span>' +
+      '<span class="villager__health"></span></span>' +
+      '<span class="villager__name"></span><span class="villager__task"></span>';
+    type.raised = (type.raised || 0) + 1;
+    const unit = {
+      name: `${type.name} ${type.raised}`,
+      type,
+      button,
+      hitPoints: type.hitPoints,
+      target: null,
+      arrived: false,
+      foe: null,
+      quarry: null,
+      aimed: 0,
+      swing: 0,
+    };
+    button.querySelector(".villager__name").textContent = unit.name;
+    layer.append(button);
+    units.push(unit);
+    placeUnit(unit);
+    draw(unit, mapView());
+    syncUnit(unit);
+    announce(`${unit.name} is trained and will guard the manor from wolves.`);
+  }
+
+  function syncUnit({ button, name, hitPoints, type }) {
+    setText(button.querySelector(".villager__task"), `${hitPoints}/${type.hitPoints} HP`);
+    button.setAttribute("aria-label", `${name}, ${hitPoints} of ${type.hitPoints} hit points`);
+  }
+
+  // Units wait in ranks around the garrison, the nearest free place first, without
+  // covering the building or its name.
+  function findUnitPost(unit) {
+    const { type, sites } = garrison;
+    const site = sites[layout];
+    const view = mapView();
+    const height = figureHeight(unit);
+    const column = 76 / view.scale;
+    const rank = (height + LABEL_SPACE + 4) / view.scale;
+    const others = [...villagers, ...monks, ...units].filter((other) => other !== unit);
+    const label = [
+      site.x - 40 / view.scale, site.y, site.x + 40 / view.scale, site.y + 24 / view.scale,
+    ];
+    const spots = [];
+    for (let row = -1; row <= 3; row += 1) {
+      for (let i = -4; i <= 4; i += 1) {
+        const side = Math.sign(i) * (type.width / 2 + 24 / view.scale - column);
+        const spot = { x: site.x + side + i * column, y: site.y + 4 + row * rank };
+        const figure = [
+          spot.x - 24 / view.scale, spot.y - height / view.scale, spot.x + 24 / view.scale, spot.y,
+        ];
+        if (
+          isReachable(spot, view, height) &&
+          Math.abs(spot.x - riverX(spot.y)) > 26 &&
+          sameBank(spot, site) &&
+          !isOnSolid(spot) &&
+          !hidesDoor(spot, view, height) &&
+          !overlaps(figure, label)
+        ) {
+          spots.push({ ...spot, facing: spot.x < site.x ? -1 : 1 });
+        }
+      }
+    }
+    if (!spots.length) return besideBuilding(garrison);
+    return (
+      nearest(site, spots.filter((spot) => !isCrowded(spot, others, view, height))) ||
+      spots[units.indexOf(unit) % spots.length]
+    );
+  }
+
+  function chooseUnitPost(unit) {
+    unit.target = null;
+    unit.target = findUnitPost(unit);
+    unit.arrived = false;
+    if (Math.abs(unit.target.x - unit.x) > 1) face(unit, unit.target.x < unit.x ? -1 : 1);
+    setPose(unit, "walking");
+  }
+
+  // Puts a unit straight at its post, without the walk.
+  function placeUnit(unit) {
+    const { x, y } = garrison.sites[layout];
+    Object.assign(unit, { x, y, quarry: null });
+    chooseUnitPost(unit);
+    Object.assign(unit, { x: unit.target.x, y: unit.target.y });
+    arrive(unit);
+  }
+
+  function loseUnit(unit) {
+    units.splice(units.indexOf(unit), 1);
+    unit.button.classList.add("is-dead");
+    setTimeout(() => unit.button.remove(), WOLF_FALL_MS);
+    announce(`The wolf killed ${unit.name}.`);
+  }
+
+  // Spearmen come at a wolf from the side its prey is not on, one above another.
+  function besideWolf(unit, wolf, view) {
+    const { x, y, prey, reach } = wolf;
+    let side = unit.x < x ? -1 : 1;
+    if (prey.foe === wolf) side = prey.x < x ? 1 : -1;
+    const at = view.originX + x * view.scale + side * reach;
+    if (at < 20 || at > view.viewW - 20) side = -side;
+    const row = units
+      .filter((other) => other.type === unit.type && nearest(other, hunted()) === wolf)
+      .indexOf(unit);
+    const lift = Math.ceil(row / 2) * (row % 2 ? 16 : -16);
+    return { x: x + (side * reach) / view.scale, y: y + lift / view.scale };
+  }
+
+  function hunted() {
+    return wolves.filter((wolf) => wolf.prey);
+  }
+
+  function stepUnit(unit, view) {
+    if (unit.swing) {
+      unit.swing -= STEP_MS;
+      if (!unit.swing) unit.button.classList.remove("is-striking");
+    }
+    const wolf = unit.foe || nearest(unit, hunted());
+    if (!wolf) {
+      unit.quarry = null;
+      if (!unit.target) chooseUnitPost(unit);
+      if (unit.arrived) return false;
+      walk(unit);
+      return true;
+    }
+    unit.target = null;
+    const { rangeCm, strikeMs } = unit.type;
+    const goal = rangeCm ? wolf : besideWolf(unit, wolf, view);
+    const gap = Math.hypot(goal.x - unit.x, goal.y - unit.y) * view.scale;
+    const inRange = unit.foe === wolf || gap <= (rangeCm ? rangeCm * CM_PX : 4);
+    if (!inRange) {
+      unit.quarry = null;
+      approach(unit, goal, CHARGE_SPEED);
+      if (Math.abs(goal.x - unit.x) > 1) face(unit, goal.x < unit.x ? -1 : 1);
+      setPose(unit, "walking");
+      return true;
+    }
+    if (unit.quarry !== wolf) Object.assign(unit, { quarry: wolf, aimed: 0 });
+    face(unit, wolf.x < unit.x ? -1 : 1);
+    setPose(unit, "fighting");
+    unit.aimed += STEP_MS;
+    if (unit.aimed % strikeMs === 0) strike(unit, wolf, view);
+    return false;
+  }
+
+  function strike(unit, wolf, view) {
+    const lands = roll(2) === 2;
+    unit.swing = SWING_MS;
+    unit.button.classList.add("is-striking");
+    if (unit.type.rangeCm) looseArrow(unit, wolf, lands, view);
+    if (!lands) return;
+    wolf.hitPoints -= unit.type.damage;
+    showHit(wolf.node, unit.type.damage);
+    if (wolf.hitPoints <= 0) killWolf(wolf, unit, view);
+  }
+
+  // An arrow that misses sticks in the ground short of the wolf.
+  function looseArrow(unit, wolf, hits, view) {
+    const node = document.createElement("div");
+    if (!node.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const height = figureHeight(unit);
+    const side = wolf.x < unit.x ? -1 : 1;
+    const from = [
+      view.originX + unit.x * view.scale + side * height * 0.45,
+      view.originY + unit.y * view.scale - height * 0.8,
+    ];
+    const to = [
+      view.originX + wolf.x * view.scale - (hits ? 0 : side * wolf.reach * 0.7),
+      view.originY + wolf.y * view.scale - (hits ? wolf.reach * 0.45 : 2),
+    ];
+    const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
+    const at = ([x, y]) => `translate(${x}px, ${y}px) rotate(${angle}rad) translateX(-100%)`;
+    node.className = "arrow";
+    node.setAttribute("aria-hidden", "true");
+    layer.append(node);
+    node.animate(
+      [
+        { transform: at(from), offset: 0 },
+        { transform: at(to), offset: hits ? 1 : 0.25 },
+        { transform: at(to), offset: 1 },
+      ],
+      { duration: hits ? ARROW_MS : ARROW_MS * 4, fill: "both" },
+    ).onfinish = () => node.remove();
   }
 
   function draw(villager, view) {
@@ -1428,9 +1727,13 @@
         if (wolfComes) sendWolf(view);
         for (const wolf of wolves) stepWolf(wolf, view);
       }
+      if (garrison?.training) train();
+      if (units.length) view ||= mapView();
+      for (const unit of units) if (stepUnit(unit, view)) moving.add(unit);
     }
     for (const { project } of villagers) if (project) syncProgress(project);
     monks.forEach(syncMonkProgress);
+    if (garrison?.training) syncTraining();
     if (openMonk) syncMonkMenu();
     if (!moving.size && !wolves.length) return;
     view ||= mapView();
@@ -1481,6 +1784,8 @@
     }
     for (const villager of villagers) {
       if (!tasks[villager.id]) {
+        const { x, y } = findRest(villager);
+        Object.assign(villager, { x, y });
         setPose(villager, "idle");
         continue;
       }
@@ -1492,6 +1797,8 @@
     }
     for (const monk of monks) monk.target = null;
     monks.forEach(placeMonk);
+    for (const unit of units) unit.target = null;
+    units.forEach(placeUnit);
     for (const wolf of wolves) Object.assign(wolf, cornerPoint(wolf.corner, mapView()));
   }
 
@@ -1504,7 +1811,7 @@
       if (wolf.prey?.foe === wolf) squareUp(wolf, view);
       drawAt(wolf.node, wolf, view);
     }
-    for (const person of [...villagers, ...monks]) draw(person, view);
+    for (const person of [...villagers, ...monks, ...units]) draw(person, view);
     positionMenu();
     stage.classList.add("has-villagers");
   }
@@ -1537,6 +1844,7 @@
     let dialog = menu;
     if (openChapel) [button, dialog] = [openChapel.node, chapelMenu];
     if (openMonk) [button, dialog] = [openMonk.button, monkMenu];
+    if (garrisonOpen) [button, dialog] = [garrison.node, garrisonMenu];
     if (!button) return;
     const panel = dialog.querySelector(".task-menu__panel");
     if (portraitQuery.matches || window.innerWidth <= 700) {
@@ -1642,6 +1950,32 @@
     stage.classList.add("menu-open");
     positionMenu();
     trainButton.focus();
+  }
+
+  function syncGarrisonMenu() {
+    const { training } = garrison;
+    setText(
+      garrisonStatus,
+      training ? `Training: ${training.name}, ${trainingLeft()} left` : "Ready to train one unit",
+    );
+    for (const type of unitTypes) {
+      const missing = missingFor(type.cost);
+      let obstacle = missing && `Missing: ${missing}`;
+      if (training) obstacle = training === type ? "In training" : "Trains one unit at a time";
+      type.option.setAttribute("aria-disabled", String(Boolean(obstacle)));
+      type.need.hidden = !obstacle;
+      type.need.textContent = obstacle;
+    }
+  }
+
+  function openGarrisonMenu() {
+    garrisonOpen = true;
+    lastFocus = garrison.node;
+    syncGarrisonMenu();
+    garrisonMenu.hidden = false;
+    stage.classList.add("menu-open");
+    positionMenu();
+    unitTypes[0].option.focus();
   }
 
   function trainMonk() {
@@ -1760,14 +2094,16 @@
   }
 
   function closeMenu() {
-    if (menu.hidden && chapelMenu.hidden && monkMenu.hidden) return;
+    if ([menu, chapelMenu, monkMenu, garrisonMenu].every((dialog) => dialog.hidden)) return;
     menu.hidden = true;
     chapelMenu.hidden = true;
     monkMenu.hidden = true;
+    garrisonMenu.hidden = true;
     stage.classList.remove("menu-open");
     openId = null;
     openChapel = null;
     openMonk = null;
+    garrisonOpen = false;
     if (lastFocus) lastFocus.focus();
   }
 
@@ -1840,7 +2176,7 @@
     setUpVillager(villager, layer.querySelector(`[data-villager="${villager.id}"]`));
   }
 
-  for (const building of buildings) {
+  function addOption(list, type, time, onPick) {
     const item = document.createElement("li");
     item.innerHTML =
       '<button class="build-menu__option" type="button">' +
@@ -1849,16 +2185,31 @@
       '<span class="build-menu__cost"></span>' +
       '<span class="build-menu__need" hidden></span>' +
       "</button>";
-    item.hidden = Boolean(building.undiscovered);
-    building.item = item;
-    building.option = item.querySelector("button");
-    building.need = item.querySelector(".build-menu__need");
+    type.item = item;
+    type.option = item.querySelector("button");
+    type.need = item.querySelector(".build-menu__need");
+    item.querySelector(".build-menu__name").textContent = type.name;
+    item.querySelector(".build-menu__time").textContent = time;
+    item.querySelector(".build-menu__cost").textContent = listResources(type.cost);
+    type.option.addEventListener("click", onPick);
+    list.append(item);
+  }
+
+  for (const building of buildings) {
+    addOption(buildMenu, building, `${building.seconds} seconds`, () =>
+      assignTask("Build", building),
+    );
+    building.item.hidden = Boolean(building.undiscovered);
     building.option.dataset.building = building.name;
-    item.querySelector(".build-menu__name").textContent = building.name;
-    item.querySelector(".build-menu__time").textContent = `${building.seconds} seconds`;
-    item.querySelector(".build-menu__cost").textContent = listResources(building.cost);
-    building.option.addEventListener("click", () => assignTask("Build", building));
-    buildMenu.append(item);
+  }
+
+  for (const type of unitTypes) {
+    addOption(unitOptions, type, `${type.seconds / 60} minutes`, () => trainUnit(type));
+    type.option.dataset.unit = type.name;
+    const about = document.createElement("span");
+    about.className = "build-menu__cost";
+    about.textContent = type.about;
+    type.need.before(about);
   }
 
   for (const choice of menu.querySelectorAll(".task-menu__choice")) {
@@ -1872,10 +2223,10 @@
   for (const choice of monkChoices) {
     choice.addEventListener("click", () => assignMonk(choice.dataset.monkTask));
   }
-  for (const dialog of [chapelMenu, monkMenu]) {
+  for (const dialog of [chapelMenu, monkMenu, garrisonMenu]) {
     dialog.querySelector(".task-menu__close").addEventListener("click", closeMenu);
   }
-  for (const backdrop of [menu, chapelMenu, monkMenu]) {
+  for (const backdrop of [menu, chapelMenu, monkMenu, garrisonMenu]) {
     backdrop.addEventListener("click", (event) => {
       if (event.target === backdrop) closeMenu();
     });
