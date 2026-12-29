@@ -41,7 +41,10 @@
   };
 
   const FELL_FADE_MS = 1100;
-  const felledTrees = { landscape: new Set(), portrait: new Set() };
+  const felledTrees = {
+    landscape: new Set(window.manorStartClearing?.landscape),
+    portrait: new Set(window.manorStartClearing?.portrait),
+  };
   const plantedTrees = { landscape: [], portrait: [] };
   let donors = [];
 
@@ -1441,8 +1444,12 @@
   function prepare(image, loadId) {
     if (loadId !== state.loadId) return;
     buildLayers(image);
-    start();
-    loadClearing(loadId, state.portrait).catch((error) => console.error(error));
+    // Waits for the felled trees to be cleared, so they are never seen vanishing.
+    loadClearing(loadId, state.portrait)
+      .catch((error) => console.error(error))
+      .then(() => {
+        if (loadId === state.loadId && !document.hidden) start();
+      });
   }
 
   function loadMap() {
