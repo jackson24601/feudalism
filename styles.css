@@ -624,6 +624,10 @@ body {
   height: 100%;
 }
 
+.structure.is-mirrored img {
+  transform: scaleX(-1);
+}
+
 .structure__plan {
   opacity: 0.4;
   filter: grayscale(1) brightness(1.35);
