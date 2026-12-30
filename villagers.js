@@ -117,9 +117,9 @@
       name: "Watermill",
       cost: { wood: 500, stone: 300, food: 200 },
       seconds: 180,
-      width: 96,
-      height: 72,
-      depth: 32,
+      width: 84,
+      height: 88,
+      depth: 36,
       once: true,
       undiscovered: true,
       research: true,
@@ -141,7 +141,7 @@
       cost: { wood: 300, stone: 300, iron: 100 },
       seconds: 180,
       width: 104,
-      height: 86,
+      height: 88,
       depth: 36,
       once: true,
       undiscovered: true,
@@ -715,6 +715,8 @@
     drawAt(node, site, view);
     node.style.width = `${type.width * view.scale}px`;
     node.style.height = `${type.height * view.scale}px`;
+    // The watermill is painted with its wheel on the left, and it must face the water.
+    node.classList.toggle("is-mirrored", Boolean(type.byRiver) && site.x < riverX(site.y));
     // Fields lie flat, so whoever works in one is drawn over it.
     if (type.name === "Farm") node.style.zIndex = String(Math.round(site.y - type.height));
   }
