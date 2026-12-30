@@ -4,7 +4,9 @@
   const manor = document.getElementById("manor");
   const hall = document.getElementById("hall");
   const exit = document.getElementById("hall-exit");
-  if (!stage || !manor || !hall || !exit) return;
+  const kingdom = document.getElementById("kingdom");
+  const fiefNote = document.getElementById("fief-note");
+  if (!stage || !manor || !hall || !exit || !kingdom || !fiefNote) return;
 
   const image = hall.querySelector(".hall__image");
   const canvas = hall.querySelector(".hall__fire");
@@ -14,29 +16,6 @@
   let open = false;
   let cameFromMap = false;
   let speaker = null;
-
-  const ADVICE = {
-    monk: {
-      needs: "Chapel",
-      before: "We must build a chapel for the glory of God!",
-      after: "God be praised for our chapel! Now let us train monks to serve in it.",
-    },
-    merchant: {
-      needs: "Mine",
-      before: "Build a mine that we might have gold to trade.",
-      after: "Keep villagers in the mine, and we shall always have gold to trade.",
-    },
-    yeoman: {
-      needs: "Mine",
-      before: "Build a mine for stone.",
-      after: "Use the stone from our mine to build more farms.",
-    },
-    knight: {
-      needs: "Mine",
-      before: "We must build a mine to get iron for weapons.",
-      after: "Our mine gives us iron. Store it well, for we shall need weapons.",
-    },
-  };
 
   // The hall covers the map instead of being a separate page. Leaving game.html
   // would discard the resources, tasks, work timers, and cleared trees.
@@ -48,14 +27,19 @@
     stage.inert = open;
     window.manorMap?.setPaused(open);
     (open ? exit : manor).focus({ preventScroll: true });
+    const ready = Boolean(window.manorVillage?.fiefReady?.());
+    kingdom.hidden = !(open && ready);
+    fiefNote.hidden = true;
+    if (open && ready) window.manorVillage.acknowledge();
     if (open) fire.start();
     else quiet();
   }
 
   function speak(advisor) {
-    const { needs, before, after } = ADVICE[advisor.dataset.advisor];
     speaker = advisor;
-    bubble.textContent = window.manorVillage?.hasBuilt(needs) ? after : before;
+    bubble.textContent = window.manorVillage?.counsel
+      ? window.manorVillage.counsel(advisor.dataset.advisor)
+      : "";
     bubble.classList.add("is-shown");
     placeBubble();
   }
@@ -265,6 +249,14 @@
     };
   })();
 
+  function showFief() {
+    fiefNote.hidden = false;
+  }
+
+  function hideFief() {
+    fiefNote.hidden = true;
+  }
+
   manor.addEventListener("click", () => {
     location.hash = HASH;
   });
@@ -279,8 +271,22 @@
       if (event.pointerType !== "touch") quiet();
     });
   }
+  const fief = kingdom.querySelector(".kingdom__fief");
+  fief.addEventListener("pointerenter", showFief);
+  fief.addEventListener("focus", showFief);
+  fief.addEventListener("pointerleave", hideFief);
+  fief.addEventListener("blur", hideFief);
+  fief.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showFief();
+  });
+  kingdom.addEventListener("click", (event) => {
+    if (!event.target.closest(".kingdom__fief")) hideFief();
+  });
+
   hall.addEventListener("click", (event) => {
     if (!event.target.closest(".advisor")) quiet();
+    if (event.target.closest(".kingdom__fief")) showFief();
   });
   window.addEventListener("resize", placeBubble);
   document.addEventListener("keydown", (event) => {

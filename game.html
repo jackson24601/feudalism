@@ -19,7 +19,7 @@
   <body>
     <main class="game" aria-label="Manor lands">
       <h1 class="visually-hidden">The manor lands</h1>
-      <p class="game__hint">Choose a villager, then assign a task.</p>
+      <p class="game__hint">Choose a villager, then assign a task. Click a soldier, then click where they should guard.</p>
       <picture>
         <source
           media="(max-width: 700px)"
@@ -240,6 +240,13 @@
           aria-label="Knight"
           aria-describedby="hall-advice"
         ></button>
+        <div class="kingdom" id="kingdom" hidden>
+          <img src="assets/kingdom-map.webp" alt="A painted map of a medieval kingdom, divided into lands of different shapes and sizes." />
+          <svg viewBox="0 0 1280 720">
+            <polygon class="kingdom__fief" tabindex="0" role="button" aria-label="Your fief" points="454,156 468,157 481,163 495,165 506,174 518,182 527,194 541,198 555,196 568,202 582,201 595,209 604,220 618,220 632,226 640,239 653,247 666,254 680,257 689,269 703,275 702,289 700,303 687,311 681,325 675,338 681,352 690,363 698,375 690,388 676,390 663,396 650,390 640,400 654,403 666,411 652,410 644,423 630,428 616,425 606,435 592,439 582,449 571,458 560,468 546,469 532,466 518,469 504,468 490,474 478,482 464,481 451,488 438,495 425,488 412,482 407,468 396,458 385,448 371,449 365,435 355,425 349,411 347,397 342,383 331,373 325,360 317,348 326,336 312,337 298,333 288,323 288,309 276,300 284,288 297,281 304,268 314,258 328,254 342,255 348,242 357,230 367,220 381,218 389,205 401,197 412,187 422,176 433,166 447,163"></polygon>
+          </svg>
+          <span class="kingdom__note" id="fief-note" hidden>Your fief</span>
+        </div>
       </div>
       <p class="hall__advice" id="hall-advice"></p>
       <h2 class="hall__title" id="hall-title">The Great Hall</h2>

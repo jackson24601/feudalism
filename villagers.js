@@ -27,9 +27,10 @@
   const garrisonMenu = document.getElementById("garrison-menu");
   const garrisonStatus = document.getElementById("garrison-status");
   const unitOptions = document.getElementById("unit-options");
+  const manor = document.getElementById("manor");
   const hint = document.querySelector(".game__hint");
   if (!buildToggle || !buildMenu || !farmNote || !mineChoice || !chapelMenu || !monkMenu) return;
-  if (!garrisonMenu) return;
+  if (!garrisonMenu || !manor) return;
   const monkChoices = monkMenu.querySelectorAll(".task-menu__choice");
   const scribeChoice = monkMenu.querySelector('[data-monk-task="Scribe"]');
   const researchChoice = monkMenu.querySelector('[data-monk-task="Research"]');
@@ -311,6 +312,9 @@
   let openChapel = null;
   let openMonk = null;
   let garrisonOpen = false;
+  let chosen = null;
+  let fiefReady = false;
+  let hallAnswered = false;
   let lastFocus = null;
 
   function roll(sides) {
@@ -979,6 +983,7 @@
       news += " Click it to train military units.";
     }
     announce(news);
+    checkLevel();
     syncVillager(villager);
     chooseTarget(villager);
     if (openId) {
@@ -1497,9 +1502,9 @@
   }
 
   function addUnit(type) {
-    const button = document.createElement("div");
+    const button = document.createElement("button");
+    button.type = "button";
     button.className = `villager unit unit--${type.name.toLowerCase()}`;
-    button.setAttribute("role", "img");
     button.innerHTML =
       '<span class="villager__figure"><span class="villager__action"></span>' +
       '<span class="villager__health"></span></span>' +
@@ -1523,7 +1528,12 @@
     placeUnit(unit);
     draw(unit, mapView());
     syncUnit(unit);
-    announce(`${unit.name} is trained and will guard the manor from wolves.`);
+    unit.button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      chooseUnit(unit);
+    });
+    announce(`${unit.name} is trained and will guard the manor from wolves. Click them, then click where they should guard.`);
+    checkLevel();
   }
 
   function syncUnit({ button, name, hitPoints, type }) {
@@ -1573,7 +1583,7 @@
 
   function chooseUnitPost(unit) {
     unit.target = null;
-    unit.target = findUnitPost(unit);
+    unit.target = unit.post?.[layout] || findUnitPost(unit);
     unit.arrived = false;
     if (Math.abs(unit.target.x - unit.x) > 1) face(unit, unit.target.x < unit.x ? -1 : 1);
     setPose(unit, "walking");
@@ -1592,6 +1602,7 @@
     units.splice(units.indexOf(unit), 1);
     unit.button.classList.add("is-dead");
     setTimeout(() => unit.button.remove(), WOLF_FALL_MS);
+    if (chosen === unit) clearChoice();
     announce(`The wolf killed ${unit.name}.`);
   }
 
@@ -1801,8 +1812,18 @@
     }
     for (const monk of monks) monk.target = null;
     monks.forEach(placeMonk);
-    for (const unit of units) unit.target = null;
-    units.forEach(placeUnit);
+    for (const unit of units) {
+      unit.target = null;
+      const saved = unit.post?.[layout];
+      if (saved) {
+        Object.assign(unit, { x: saved.x, y: saved.y, quarry: null });
+        chooseUnitPost(unit);
+        Object.assign(unit, { x: unit.target.x, y: unit.target.y });
+        arrive(unit);
+      } else {
+        placeUnit(unit);
+      }
+    }
     for (const wolf of wolves) Object.assign(wolf, cornerPoint(wolf.corner, mapView()));
   }
 
@@ -2237,7 +2258,10 @@
   }
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeMenu();
+    if (event.key === "Escape") {
+      closeMenu();
+      clearChoice();
+    }
   });
 
   window.addEventListener("resize", placeVillagers);
@@ -2246,9 +2270,116 @@
     new ResizeObserver(placeVillagers).observe(stage);
   }
 
+  function checkLevel() {
+    if (fiefReady || levelLeft().length) return;
+    fiefReady = true;
+    manor.classList.add("is-calling");
+    manor.setAttribute("aria-label", "The manor is calling. Enter the great hall.");
+    announce("Your fief is ready. The manor is flashing. Click it.");
+  }
+
+  // What still stands between the player and a finished first fief.
+  function levelLeft() {
+    const left = [];
+    for (const type of buildings) {
+      if (hasBuilt(type.name)) continue;
+      if (type.undiscovered && type.name === "Library") {
+        left.push("A monk must finish the Library writings, and then the Library must be built.");
+      } else if (type.undiscovered) {
+        left.push(`A monk must research the ${type.name}, and then it must be built.`);
+      } else {
+        left.push(`A ${type.name} must still be built.`);
+      }
+    }
+    if (!unitTypes[0].raised) left.push("A Spearman must still be trained.");
+    if (!unitTypes[1].raised) left.push("An Archer must still be trained.");
+    return left;
+  }
+
+  function counsel(who) {
+    if (fiefReady) {
+      return "Congratulations. You have built your first successful fief.";
+    }
+    const left = levelLeft();
+    const own = {
+      monk: ["Chapel", "Library"],
+      merchant: ["Mine", "Watermill"],
+      yeoman: ["Farm", "Sawmill", "Cottage"],
+      knight: ["Garrison", "Mine"],
+    }[who] || [];
+    const mine = left.find((line) => own.some((name) => line.includes(name)));
+    return mine || left[0] || "Congratulations. You have built your first successful fief.";
+  }
+
+  function chooseUnit(unit) {
+    if (chosen === unit) {
+      clearChoice();
+      announce(`${unit.name} will stay where they are.`);
+      return;
+    }
+    clearChoice();
+    chosen = unit;
+    unit.button.classList.add("is-chosen");
+    announce(`Click where ${unit.name} should guard.`);
+  }
+
+  function clearChoice() {
+    if (!chosen) return;
+    chosen.button.classList.remove("is-chosen");
+    chosen = null;
+  }
+
+  function mapPoint(event) {
+    const view = mapView();
+    return {
+      x: (event.clientX - view.originX) / view.scale,
+      y: (event.clientY - view.originY) / view.scale,
+    };
+  }
+
+  function canGuard(spot) {
+    const view = mapView();
+    const land = lands[layout];
+    return (
+      spot.x > 8 &&
+      spot.y > 8 &&
+      spot.x < land.width - 8 &&
+      spot.y < land.height - 8 &&
+      isReachable(spot, view, 40) &&
+      Math.abs(spot.x - riverX(spot.y)) > 26 &&
+      !isOnSolid(spot)
+    );
+  }
+
+  function orderGuard(event) {
+    if (!chosen) return;
+    if (event.target.closest("button, .task-menu, .resource-bar, .manor")) return;
+    const spot = mapPoint(event);
+    if (!canGuard(spot)) {
+      announce("They cannot guard there. Click open ground.");
+      return;
+    }
+    const unit = chosen;
+    unit.post = unit.post || {};
+    unit.post[layout] = { x: spot.x, y: spot.y, facing: 1 };
+    clearChoice();
+    if (!unit.foe) chooseUnitPost(unit);
+    announce(`${unit.name} will guard that place.`);
+  }
+
   window.manorVillage = {
     hasBuilt,
+    fiefReady: () => fiefReady,
+    counsel,
+    acknowledge() {
+      if (!fiefReady || hallAnswered) return;
+      hallAnswered = true;
+      manor.classList.remove("is-calling");
+      manor.setAttribute("aria-label", "Enter the manor's great hall");
+    },
   };
+
+  stage.addEventListener("click", orderGuard);
 
   placeVillagers();
   requestAnimationFrame(frame);

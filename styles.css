@@ -753,8 +753,14 @@ button.structure:focus-visible .structure__name {
 }
 
 .villager.unit {
-  cursor: default;
-  pointer-events: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.villager.unit.is-chosen .villager__figure {
+  outline: 3px solid #f3d27a;
+  outline-offset: 3px;
+  border-radius: 0.4rem;
 }
 
 /* Five side-on poses in one strip: march 0-1, stand 2, ready 3, strike 4. The
@@ -1383,6 +1389,37 @@ button.structure:focus-visible .structure__name {
   outline-offset: 2px;
 }
 
+@keyframes manor-call {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.manor.is-calling::after {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: rgba(220, 36, 28, 0.55);
+  animation: manor-call 0.9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.manor.is-calling .manor__name {
+  background: #9c241c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manor.is-calling::after {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
 .game:not(.has-villagers) .manor {
   visibility: hidden;
 }
@@ -1500,6 +1537,71 @@ button.structure:focus-visible .structure__name {
   top: calc(236 * var(--px));
   width: calc(232 * var(--px));
   height: calc(456 * var(--px));
+}
+
+.kingdom {
+  position: absolute;
+  z-index: 2;
+  left: 34%;
+  top: 58%;
+  width: 32%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+}
+
+.kingdom[hidden] {
+  display: none;
+}
+
+.kingdom img,
+.kingdom svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.kingdom svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  pointer-events: none;
+}
+
+.kingdom__fief {
+  fill: rgba(40, 110, 220, 0.42);
+  stroke: #1d4fbf;
+  stroke-width: 6;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.kingdom__fief:hover,
+.kingdom__fief:focus {
+  fill: rgba(40, 110, 220, 0.62);
+  outline: none;
+}
+
+.kingdom__note {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(18, 40, 90, 0.92);
+  color: #eef4ff;
+  font-family: "Nunito", sans-serif;
+  font-weight: 700;
+  font-size: 0.85rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.kingdom__note[hidden] {
+  display: none;
 }
 
 .hall__advice {
@@ -1634,6 +1736,12 @@ button.structure:focus-visible .structure__name {
     top: calc(512 * var(--px));
     width: calc(138 * var(--px));
     height: calc(472 * var(--px));
+  }
+
+  .kingdom {
+    left: 16%;
+    top: 56%;
+    width: 68%;
   }
 }
 
